@@ -2,10 +2,10 @@
 
 Studio retains the original renderer identifier across Windows packaging, source refactoring and line-ending changes. A change to speech generation semantics requires a new identifier.
 
-- `engine/speech.py` handles model loading, reference identity, PCM, transcript grading, spelling normalization and VoiceDesign.
-- `engine/batch.py` handles native batches and benchmark measurements. The worker commits accepted takes before splitting failed batches.
-- `engine/pacing.py` classifies transitions and verifies the original alternate Chapter 1 narration against its timing file.
-- `engine/mastering.py` prepares music loops and checks exported chapter markers. `mix.py` assembles selected audio and applies the mix.
+- [`speech.py`](../audiobook_studio/engine/speech.py) handles model loading, reference identity, PCM, transcript grading, spelling normalization and VoiceDesign.
+- [`batch.py`](../audiobook_studio/engine/batch.py) handles native batches and benchmark measurements. The worker commits accepted takes before splitting failed batches.
+- [`pacing.py`](../audiobook_studio/engine/pacing.py) classifies transitions and verifies the original alternate Chapter 1 narration against its timing file.
+- [`mastering.py`](../audiobook_studio/engine/mastering.py) prepares music loops and checks exported chapter markers. [`mix.py`](../audiobook_studio/mix.py) assembles selected audio and applies the mix.
 
 ## Preservation rules
 

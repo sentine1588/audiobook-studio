@@ -10,7 +10,7 @@ import wave
 from collections import defaultdict
 from pathlib import Path
 import numpy as np
-import store as s
+from . import store as s
 
 HZ = 48000
 SOURCES = {'music': 'music', 'sfx': 'sound_effects'}
@@ -74,7 +74,7 @@ def guide(pid,n):
     return s.safe(s.HOME/'listening'/pid/f'{int(n)}.wav')
 
 def timeline(b,n):
-    import mix
+    from . import mix
     rows=s.status(b,n)[str(n)]
     missing=[r['id'] for r in rows if not r['take']]
     if not any(r['take'] for r in rows):

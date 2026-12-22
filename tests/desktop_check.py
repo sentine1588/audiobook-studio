@@ -26,7 +26,7 @@ def desktop(root, bundle):
         env['LOCALAPPDATA'] = str(root / 'local')
         env.pop('PYTHONPATH', None)
         env.pop('PYTHONHOME', None)
-    child = subprocess.Popen([python, '-X', 'utf8', '-u', service / 'desktop_server.py'],
+    child = subprocess.Popen([python, '-X', 'utf8', '-u', '-m', 'audiobook_studio.desktop.server'],
                              env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              text=True, cwd=service)
     lines = Queue()

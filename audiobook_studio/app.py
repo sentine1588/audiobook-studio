@@ -7,9 +7,10 @@ from fastapi import FastAPI, UploadFile, Form, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
-import store as s
-from engine.studio_platform import lock_exclusive, physical_memory, CONSOLE_FLAGS
-import soundtrack as sound
+from . import store as s
+from .engine.studio_platform import lock_exclusive, physical_memory, CONSOLE_FLAGS
+from . import soundtrack as sound
+from .paths import EDITOR, SERVICE_ROOT
 import tempfile
 import logging
 ACTIVE = ('queued', 'running', 'pausing', 'stopping')
@@ -71,10 +72,10 @@ def stop_worker(proc):
 
 
 def run_worker(i, attempt, stop):
-    args = [sys.executable, '-u', str(s.HERE / 'worker.py'), str(i), str(attempt)]
+    args = [sys.executable, '-u', '-m', 'audiobook_studio.worker', str(i), str(attempt)]
     with s.safe(LOG / f'{i}.txt').open('ab') as log:
         proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log,
-                                stderr=subprocess.STDOUT, cwd=s.HERE, env=worker_env(),
+                                stderr=subprocess.STDOUT, cwd=SERVICE_ROOT, env=worker_env(),
                                 creationflags=CONSOLE_FLAGS, start_new_session=os.name != 'nt')
         while proc.poll() is None:
             if stop.wait(0.2):
@@ -700,8 +701,8 @@ def media(kind: Literal['voice', 'take', 'asset'], ident: str, download: bool=Fa
 
 @app.get('/')
 def home():
-    return FileResponse(s.HERE / 'web/index.html')
-app.mount('/web', StaticFiles(directory=s.HERE / 'web'))
+    return FileResponse(EDITOR / 'index.html')
+app.mount('/web', StaticFiles(directory=EDITOR))
 if __name__ == '__main__':
     import uvicorn
     uvicorn.run(app, host='127.0.0.1', port=int(os.environ.get('STUDIO_PORT', 8765)), access_log=False)

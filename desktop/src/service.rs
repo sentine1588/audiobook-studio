@@ -84,7 +84,7 @@ pub fn supervise(
     let runtime = root.join("runtime");
     let python = location("STUDIO_PYTHON", runtime.join("python.exe"));
     let service = location("STUDIO_SERVICE_DIR", root.join("service"));
-    let script = service.join("desktop_server.py");
+    let script = service.join("audiobook_studio/desktop/server.py");
     for required in [&python, &script] {
         if !required.is_file() {
             return Err(format!("Missing file: {}", required.display()).into());
@@ -96,8 +96,7 @@ pub fn supervise(
     fs::create_dir_all(log.parent().unwrap())?;
     let group = process_group()?;
     let mut child = Command::new(python)
-        .args(["-X", "utf8", "-u"])
-        .arg(script)
+        .args(["-X", "utf8", "-u", "-m", "audiobook_studio.desktop.server"])
         .current_dir(service)
         .env("PATH", env::join_paths(paths)?)
         .env("PYTHONNOUSERSITE", "1")

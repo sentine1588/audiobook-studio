@@ -1,6 +1,6 @@
 # Production guide
 
-[Quick start](../README.md#your-first-chapter) · [Setup and recovery](../RUNBOOK.md) · [Compatibility](../COMPATIBILITY.md)
+[Quick start](../README.md#your-first-chapter) · [Setup and recovery](runbook.md) · [Compatibility](compatibility.md)
 
 ## Prepare the script
 
@@ -10,7 +10,7 @@ Choose **Library → Import book**. Each import creates a separate project.
 | --- | --- |
 | EPUB | Studio reads UTF-8 XHTML in spine order. Each entry with readable text becomes a chapter. Check headings, front matter, footnotes, and skipped entries. Scans and encrypted books need a readable text source. |
 | Pasted text | Start each paragraph on a new line. The paste creates one chapter. Use **Add a chapter** in **Script** for the next one. |
-| [Studio voice plan](../examples/Night_Crossing.json) | A v1 JSON plan preserves speaker assignments. To link a Studio 1.2 plan to its recordings, follow the [migration guide](../RUNBOOK.md#migrate-a-studio-12-library). |
+| [Studio voice plan](../examples/Night_Crossing.json) | A v1 JSON plan preserves speaker assignments. To link a Studio 1.2 plan to its recordings, follow the [migration guide](runbook.md#migrate-a-studio-12-library). |
 
 In **Script**, check the speaker on each line. EPUB and pasted text start with provisional narrator assignments. Use **Confirm this chapter** after reviewing them.
 
@@ -37,7 +37,7 @@ Open **Audio review** to compare takes against the source and Whisper transcript
 - To accept a transcript mismatch, listen to every word before choosing **Approve after listening**. **Accept exact alias** checks normalized words and duration.
 - To hear an unfinished chapter, build partial playback. Missing clips are skipped, so timestamps can change when the chapter is complete. Use the version menu to compare assemblies.
 
-**Job queue** runs one job at a time per library. Rejection counts include repeated attempts at the same line. Pause and cancel take effect at checkpoints, which can take time during model loading or encoding. See [recovering an interrupted job](../RUNBOOK.md#recovery).
+**Job queue** runs one job at a time per library. Rejection counts include repeated attempts at the same line. Pause and cancel take effect at checkpoints, which can take time during model loading or encoding. See [recovering an interrupted job](runbook.md#recovery).
 
 <details>
 <summary>Batch size and generation settings</summary>

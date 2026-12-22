@@ -5,9 +5,9 @@ const base=process.argv[2], elements={}, listeners={}
 const el=(id)=>elements[id]??=({id,innerHTML:'',dataset:{},style:{},classList:{contains(){return false},remove(){},toggle(){}},value:id==='#scope'?'All chapters':'',closest(){},remove(){},close(){},pause(){},scrollIntoView(){},getContext(){return {fillRect(){},fillText(){}}}})
 const c=vm.createContext({console,URL,FormData,confirm:()=>true,localStorage:{},fetch:(p,o)=>fetch(base+p,o),setTimeout:()=>1,setInterval:()=>1,clearTimeout(){},window:{scrollTo(){},addEventListener(){}},document:{documentElement:el('html'),addEventListener:(ev,fn)=>listeners[ev]=fn,querySelector:q=>q==='#mix'?null:q==='#track'&&!el('#page').innerHTML.includes('id="track"')?null:el(q),querySelectorAll:()=>[]}})
 const run=x=>vm.runInContext(x,c)
-run(fs.readFileSync('web/icons.js','utf8'))
-run(fs.readFileSync('web/sound.js','utf8'))
-run(fs.readFileSync('web/studio.js','utf8').replace('boot().catch(fail)',''))
+run(fs.readFileSync('frontend/editor/icons.js','utf8'))
+run(fs.readFileSync('frontend/editor/sound.js','utf8'))
+run(fs.readFileSync('frontend/editor/studio.js','utf8').replace('boot().catch(fail)',''))
 async function test(){
  await run('refresh()');await run('go("library")')
  el('#modal').showModal=()=>{}

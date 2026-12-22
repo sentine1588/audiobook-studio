@@ -8,7 +8,7 @@ import tempfile
 import urllib.request
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / 'desktop/bundle'
 PYTHON = '3.12.16'
 ARCHIVES = {
@@ -63,21 +63,17 @@ def stage_runtime(tmp, tools, runtime):
     python = runtime / 'python.exe'
     subprocess.run([uv, '--no-config', 'pip', 'install', '--python', python,
                     '--target', runtime / 'Lib/site-packages',
-                    '--only-binary', ':all:', '-r', ROOT / 'requirements.txt',
-                    '--constraint', ROOT / 'tested.lock', 'numpy', 'colorama==0.4.6'], check=True)
+                    '--only-binary', ':all:', '-r', ROOT / 'requirements/web.txt',
+                    '--constraint', ROOT / 'requirements/tested.lock', 'numpy', 'colorama==0.4.6'], check=True)
 
 
 def stage_service(service):
     service.mkdir()
-    for name in ('desktop_server.py', 'gpu_setup.py', 'app.py', 'store.py',
-                 'worker.py', 'mix.py', 'soundtrack.py'):
-        shutil.copy2(ROOT / name, service)
-    for folder in ('engine', 'web', 'examples', 'frontend/dist'):
+    for folder in ('audiobook_studio', 'examples', 'frontend/editor', 'frontend/dist'):
         shutil.copytree(ROOT / folder, service / folder,
                         ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*:Zone.Identifier'))
-    (service / 'windows').mkdir()
-    for name in ('gpu.lock', 'models.json'):
-        shutil.copy2(ROOT / 'windows' / name, service / 'windows')
+    (service / 'requirements').mkdir()
+    shutil.copy2(ROOT / 'requirements/gpu.lock', service / 'requirements')
 
 
 def main():

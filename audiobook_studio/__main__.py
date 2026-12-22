@@ -3,9 +3,10 @@ import argparse
 from pathlib import Path
 import sys, os, shutil, subprocess, tempfile, time
 
-APP = Path(__file__).resolve().parent
+from .paths import SERVICE_ROOT
+
 PYTHON = sys.executable
-WEB = APP / ".web-packages"
+WEB = SERVICE_ROOT / ".web-packages"
 CHECK = """from importlib.metadata import version
 import fastapi, uvicorn, starlette, pydantic, multipart
 assert hasattr(pydantic.BaseModel, "model_dump")
@@ -37,13 +38,13 @@ def main():
     if ready.returncode:
         if not a.setup:
             raise SystemExit("Web packages required. Run bash setup.sh in this directory once.")
-        with tempfile.TemporaryDirectory(dir=APP) as tmp:
+        with tempfile.TemporaryDirectory(dir=SERVICE_ROOT) as tmp:
             target = Path(tmp) / "web"
             subprocess.run([PYTHON,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:",
-                            "--target",str(target),"-r",str(APP/"requirements.txt")],check=True)
+                            "--target",str(target),"-r",str(SERVICE_ROOT/"requirements/web.txt")],check=True)
             subprocess.run([PYTHON,"-c",CHECK],env=dict(os.environ,PYTHONPATH=str(target)),check=True)
             if WEB.exists():
-                WEB.rename(APP/(".web-previous-"+str(time.time_ns())))
+                WEB.rename(SERVICE_ROOT/(".web-previous-"+str(time.time_ns())))
             target.rename(WEB)
     if a.setup:
         print("Web dependencies ready. The existing environment was left unchanged.")
@@ -55,7 +56,7 @@ def main():
         os.execve(PYTHON,[PYTHON,"-m","unittest","discover","-v"],web_env())
     if a.demo:
         os.environ["STUDIO_ROOT"] = tempfile.mkdtemp(prefix="studio-tones-")
-        import store
+        from . import store
         from tests.fixtures import legacy,tone
         legacy(store)
         tone(store.ROOT/"music"/"Test tone.wav",5,220)
@@ -73,7 +74,7 @@ def main():
                    "} catch {} ; Start-Sleep -Milliseconds 500 }")
         subprocess.Popen(["powershell.exe","-NoProfile","-NonInteractive","-Command",command],
                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    os.execve(PYTHON,[PYTHON,str(APP/"app.py")],web_env())
+    os.execve(PYTHON,[PYTHON,"-m","audiobook_studio.app"],web_env())
 if __name__ == '__main__':
     main()
 

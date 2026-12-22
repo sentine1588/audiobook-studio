@@ -59,7 +59,7 @@ def browser(base):
         click('nav:master')
         page.get_by_text('Audiobook.m4b', exact=True).wait_for()
         from tests.fixtures import tone
-        import store as s
+        from audiobook_studio import store as s
         tone(s.ROOT / 'music/test.wav', 4, 523)
         aid = s.asset('existing', 'music', s.ROOT / 'music/test.wav')
         click('nav:settings')
@@ -82,7 +82,7 @@ def browser(base):
 def main():
     with tempfile.TemporaryDirectory() as path:
         os.environ['STUDIO_ROOT'] = path
-        import store as s
+        from audiobook_studio import store as s
         from tests.fixtures import legacy
         assert s.ROOT.samefile(path)
         legacy(s)
@@ -90,7 +90,7 @@ def main():
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         base = f'http://127.0.0.1:{port}'
-        proc = subprocess.Popen([sys.executable, 'app.py'], env=dict(os.environ, STUDIO_PORT=str(port)))
+        proc = subprocess.Popen([sys.executable, '-m', 'audiobook_studio.app'], env=dict(os.environ, STUDIO_PORT=str(port)))
         try:
             client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             for _ in range(100):

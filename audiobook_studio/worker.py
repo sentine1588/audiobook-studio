@@ -1,8 +1,8 @@
 """One isolated job. Qwen uses the bundle's own spawned GPU worker."""
 import os, sys, traceback, time, contextlib, json
-import store as s
-from engine import batch, speech as book
-from engine.studio_platform import lock_exclusive
+from . import store as s
+from .engine import batch, speech as book
+from .engine.studio_platform import lock_exclusive
 os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1', DO_NOT_TRACK='1')
 
 class Stopped(Exception):
@@ -70,7 +70,7 @@ def adaptive(engine, hear, items, size, directory, check, commit):
         i += len(group)
 
 def run_job(job, b, o, check, stats):
-    import mix
+    from . import mix
     kind = job['kind']
     pid = b['id']
     nums = o['chapters']

@@ -38,7 +38,7 @@ jobs:
           TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           mkdir "$RUNNER_TEMP/release"
-          version=$(python windows/release_notes.py "$TAG" "$RUNNER_TEMP/release")
+          version=$(python desktop/scripts/release_notes.py "$TAG" "$RUNNER_TEMP/release")
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: npm ci
         working-directory: frontend
@@ -48,9 +48,9 @@ jobs:
         working-directory: frontend
       - name: Stage private Python and media tools
         run: |
-          python windows/stage.py
+          python desktop/scripts/stage.py
           Add-Content $env:GITHUB_PATH "$PWD\desktop\bundle\tools"
-      - run: python -m pip install -r tested.lock
+      - run: python -m pip install -r requirements/tested.lock
       - run: python -m unittest discover -v
       - run: python -m tests.ui_check
       - run: python -m playwright install chromium
@@ -100,7 +100,7 @@ jobs:
           "signed=true" >> $env:GITHUB_OUTPUT
       - name: Install and smoke test the packaged application
         shell: pwsh
-        run: ./windows/smoke.ps1 -Installer $env:INSTALLER
+        run: ./desktop/scripts/smoke.ps1 -Installer $env:INSTALLER
       - uses: actions/upload-artifact@v4
         with:
           name: Audiobook-Studio-Windows-x64

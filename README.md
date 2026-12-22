@@ -12,7 +12,8 @@
   <a href="#installation"><strong>Install</strong></a> ·
   <a href="#your-first-chapter">Quick start</a> ·
   <a href="docs/production.md">Production guide</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p align="center">
@@ -42,7 +43,7 @@ Builds from `main` are **unsigned test builds**. Look for published installers u
 
 **Speech generation requires a CUDA-capable NVIDIA GPU.** Choose **Settings → System & GPU → Install runtime & models**. The initial download is several gigabytes. After setup, Qwen3-TTS and Whisper run offline.
 
-[Build from source](desktop/README.md) · [Use existing models](RUNBOOK.md#generate-speech-locally) · [Migrate a Studio 1.2 library](RUNBOOK.md#migrate-a-studio-12-library)
+[Build from source](desktop/README.md) · [Use existing models](docs/runbook.md#generate-speech-locally) · [Migrate a Studio 1.2 library](docs/runbook.md#migrate-a-studio-12-library)
 
 ## Your first chapter
 
@@ -54,4 +55,4 @@ Try [The Night Crossing](examples/Night_Crossing.json), a two-chapter script wit
 4. Open **Audio review** to listen and resolve flagged lines. Use **Retry selected** for another take.
 5. In **Mastering**, choose **Selected chapters** and click **Export audiobook**.
 
-See the [production guide](docs/production.md) for speaker assignments, pronunciation, pacing, music, and export settings. For backups, interrupted jobs, and GPU troubleshooting, see [setup and recovery](RUNBOOK.md).
+See the [production guide](docs/production.md) for speaker assignments, pronunciation, pacing, music, and export settings. For backups, interrupted jobs, and GPU troubleshooting, see [setup and recovery](docs/runbook.md).

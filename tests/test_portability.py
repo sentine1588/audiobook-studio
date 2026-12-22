@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from tests.test_studio import Fake, app, approve_all, call, imported, mix, plan, s, setup, tone, worker
-from engine.studio_platform import lock_exclusive, physical_memory
+from audiobook_studio.engine.studio_platform import lock_exclusive, physical_memory
 
 
 class PortabilityTests(unittest.TestCase):

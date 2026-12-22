@@ -11,13 +11,14 @@ import sys
 import threading
 import traceback
 
-SERVICE = Path(__file__).resolve().parent
-LOCK = SERVICE / 'windows/gpu.lock'
-TOOLS = SERVICE.parent / 'tools'
+from ..paths import SERVICE_ROOT
+
+LOCK = SERVICE_ROOT / 'requirements/gpu.lock'
+TOOLS = SERVICE_ROOT.parent / 'tools'
 UV = TOOLS / 'uv.exe'
 DATA = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'com.audiobookstudio.desktop'
 MODELS = Path(os.environ.get('STUDIO_MODELS') or DATA / 'models').expanduser().resolve()
-MANIFEST = json.loads((SERVICE / 'windows/models.json').read_text(encoding='utf8'))
+MANIFEST = json.loads(Path(__file__).with_name('models.json').read_text(encoding='utf8'))
 REVISION = {repo: entry['revision'] for repo, entry in MANIFEST.items()}
 verified = {}
 # New lock files get new directories, leaving the previous runtime usable on rollback.
@@ -171,7 +172,7 @@ def install(models, repair=False):
     global state
     try:
         DATA.mkdir(parents=True, exist_ok=True)
-        from engine.studio_platform import lock_exclusive
+        from ..engine.studio_platform import lock_exclusive
         with (DATA / 'setup.lock').open('a') as lock:
             lock_exclusive(lock)
             install_runtime()

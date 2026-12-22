@@ -6,11 +6,11 @@ from html.parser import HTMLParser
 from xml.etree import ElementTree as ET
 from urllib.parse import unquote
 import numpy as np
-from engine import speech as book, pacing
-from engine.speech import normalize
-from engine.studio_platform import CONSOLE_FLAGS
+from .engine import speech as book, pacing
+from .engine.speech import normalize
+from .engine.studio_platform import CONSOLE_FLAGS
+from .paths import EXAMPLES
 
-HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('STUDIO_ROOT', '~/audiobook-project')).expanduser().resolve()
 ROOT.mkdir(exist_ok=True, parents=True)
 
@@ -140,7 +140,7 @@ def execute(sql, *args):
 def init():
     for name in FOLDERS:
         mkdir(ROOT / name)
-    defaults = json.loads((HERE / 'examples/speaker_colors.json').read_text(encoding='utf8'))
+    defaults = json.loads((EXAMPLES / 'speaker_colors.json').read_text(encoding='utf8'))
     with db() as c:
         c.executescript('''
         PRAGMA journal_mode=WAL;

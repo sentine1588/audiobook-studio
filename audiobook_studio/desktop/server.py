@@ -9,9 +9,10 @@ import uvicorn
 from fastapi import HTTPException
 from fastapi.staticfiles import StaticFiles
 
-import gpu_setup
-from app import app, Model
-import store
+from .. import store
+from ..app import app, Model
+from ..paths import WORKSPACE
+from . import gpu_setup
 
 
 class Setup(Model):
@@ -62,7 +63,7 @@ async def announce(server, port):
 async def main():
     os.environ.update(PYTHONUTF8='1', PYTHONNOUSERSITE='1')
     gpu_setup.configure()
-    app.mount('/studio', StaticFiles(directory=store.HERE / 'frontend/dist', html=True))
+    app.mount('/studio', StaticFiles(directory=WORKSPACE, html=True))
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]

@@ -1,10 +1,11 @@
 """Verified sample-accurate chapter assembly and versioned mastering."""
 import json, wave, shutil, tempfile
-import store as s
-import soundtrack
+from . import store as s
+from . import soundtrack
 from pathlib import Path
-from engine import mastering, speech as book
-from store import RATE
+from .engine import mastering, speech as book
+from .paths import EXAMPLES
+from .store import RATE
 
 def disk(path, need):
     if shutil.disk_usage(path).free < need + 32000000:
@@ -77,7 +78,7 @@ def music(path, folder, o, level):
 def spans(b, o, index, seconds, offset):
     if not o['action']:
         return []
-    data = s.read(s.getasset(b['id'], o['cues'], 'cues')) if o['cues'] else json.loads((s.HERE / 'examples/Heirs_Music_Cues.json').read_text())
+    data = s.read(s.getasset(b['id'], o['cues'], 'cues')) if o['cues'] else json.loads((EXAMPLES / 'Heirs_Music_Cues.json').read_text())
     if not o['cues'] and b['id'] != 'existing':
         raise ValueError('Upload a cue map for this book.')
     out = []

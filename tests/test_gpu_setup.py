@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import gpu_setup as gpu
+from audiobook_studio.desktop import gpu_setup as gpu
 
 
 class GpuSetupTests(unittest.TestCase):

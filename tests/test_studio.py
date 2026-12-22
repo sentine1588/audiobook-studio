@@ -4,7 +4,8 @@ from pathlib import Path
 from unittest.mock import patch
 ROOT = tempfile.TemporaryDirectory()
 os.environ['STUDIO_ROOT'] = ROOT.name
-import store as s, worker, mix, app
+from audiobook_studio import app, mix, store as s, worker
+from audiobook_studio.paths import EXAMPLES
 from tests.fixtures import legacy, narrator_assembly, plan, tone
 from fastapi.testclient import TestClient
 
@@ -69,7 +70,7 @@ class Cases(unittest.TestCase):
         s.execute('drop table speaker_colors')
         b = s.create(plan())
         s.init()
-        cast = json.loads((s.HERE / 'examples/speaker_colors.json').read_text())
+        cast = json.loads((EXAMPLES / 'speaker_colors.json').read_text())
         self.assertEqual(s.speaker_colors(cast), cast)
         self.assertEqual(len(set(cast.values())), len(cast))
         custom = s.speaker_colors(['iris', 'new_role', 'rowan'])
@@ -81,7 +82,7 @@ class Cases(unittest.TestCase):
 
     def test_sound_mix(self):
         import numpy as np
-        import soundtrack
+        from audiobook_studio import soundtrack
         b, base = imported()
         approve_all(b)
         times=app.timeline('existing',1)
@@ -144,7 +145,7 @@ class Cases(unittest.TestCase):
 
     def test_sound_loops_and_slice(self):
         import numpy as np
-        import soundtrack as x
+        from audiobook_studio import soundtrack as x
         data=np.linspace(-1,1,12000,dtype='f').reshape(-1,2)
         c=dict(loop=True,trim=.01,gain=-3,fade_in=.1,fade_out=.15)
         full=np.zeros((32000,2),'f')
@@ -178,7 +179,7 @@ class Cases(unittest.TestCase):
         self.assertTrue(s.status(existing,1)['1'][0]['take'])
 
     def test_sound_title_anchor_and_restore(self):
-        import soundtrack
+        from audiobook_studio import soundtrack
         b,_=imported()
         approve_all(b)
         tone(s.ROOT/'sound_effects/door.wav',.35)
