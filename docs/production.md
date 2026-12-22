@@ -1,0 +1,110 @@
+# Production guide
+
+[Quick start](../README.md#your-first-chapter) · [Setup and recovery](../RUNBOOK.md) · [Compatibility](../COMPATIBILITY.md)
+
+## Prepare the script
+
+Choose **Library → Import book**. Each import creates a separate project.
+
+| Source | What to check |
+| --- | --- |
+| EPUB | Studio reads UTF-8 XHTML in spine order. Each entry with readable text becomes a chapter. Check headings, front matter, footnotes, and skipped entries. Scans and encrypted books need a readable text source. |
+| Pasted text | Start each paragraph on a new line. The paste creates one chapter. Use **Add a chapter** in **Script** for the next one. |
+| [Studio voice plan](../examples/Night_Crossing.json) | A v1 JSON plan preserves speaker assignments. To link a Studio 1.2 plan to its recordings, follow the [migration guide](../RUNBOOK.md#migrate-a-studio-12-library). |
+
+In **Script**, check the speaker on each line. EPUB and pasted text start with provisional narrator assignments. Use **Confirm this chapter** after reviewing them.
+
+- **Split** a line where the speaker changes. You can choose different word boundaries for the original and spoken text. To merge lines, they must be adjacent and share a paragraph and role.
+- **Pronunciations** replaces a whole word throughout the book, matching case. Try the new spelling on one line first. Changing spoken text keeps the source intact and requires fresh audio for the affected lines.
+- **Book settings → Revision history** lets you restore an earlier script. **Export voice plan** saves a JSON copy without recordings or approvals.
+
+## Cast the book
+
+**Voice Studio** shares voice references across your library. Each book has its own cast.
+
+- **Design a voice** generates three to five readings of the same dialogue. Describe the voice, accent, and delivery, then select takes to play in sequence.
+- **Import reference** takes a clean recording you have permission to use and an exact transcript. Aim for 5–15 seconds. Trim in seconds, leaving the end at zero to use the rest of the file. The trimmed sample can be at most 29 seconds. Studio keeps the original upload.
+
+Use **Test clone** to hear a new sentence before assigning a voice. Listen for likeness, accent, and pronunciation. Changing a role’s reference requires new takes for that role. To transfer a voice, export its ZIP and import the extracted WAV and transcript on the other machine.
+
+## Generate and review takes
+
+Select chapters in the project overview. **Generate missing** fills gaps and replaces invalid clips. The disk estimate assumes 2.5 words per second and excludes retries.
+
+Open **Audio review** to compare takes against the source and Whisper transcript. Filter by speaker or status, search by clip ID or text, or jump to a time on the speaker timeline. Flag issues as you listen.
+
+- To replace a reading, select the line and choose **Retry selected**. A failed retry leaves the earlier take available. Choose **Keep current performance** to resolve the failure if the earlier take sounds right.
+- To accept a transcript mismatch, listen to every word before choosing **Approve after listening**. **Accept exact alias** checks normalized words and duration.
+- To hear an unfinished chapter, build partial playback. Missing clips are skipped, so timestamps can change when the chapter is complete. Use the version menu to compare assemblies.
+
+**Job queue** runs one job at a time per library. Rejection counts include repeated attempts at the same line. Pause and cancel take effect at checkpoints, which can take time during model loading or encoding. See [recovering an interrupted job](../RUNBOOK.md#recovery).
+
+<details>
+<summary>Batch size and generation settings</summary>
+
+Set the default SDPA batch size in **Settings → General**, or choose 1, 2, 4, 8, or **Auto** on the project. Use **Benchmark** to compare throughput on your GPU. **Book settings** also offers FlashAttention 2 for single clips. Changing the backend changes which cached takes match.
+
+Qwen uses CUDA, bfloat16, transcript-conditioned prompts per role, temperature 0.75, top-p 0.95, repetition penalty 1.05, and `non_streaming_mode=False`. The worker groups lines by word count and restores script order for assembly. Whisper checks mono 16 kHz audio against the script and duration limits.
+
+</details>
+
+## Adjust pacing
+
+**Pacing** adds silence in milliseconds between clips. Change a book-wide rule or override a single transition. Clear an override to restore automatic timing. Pauses inside the recording remain audible. Choose **Assemble** to save a new chapter version with timing and gap files.
+
+## Music and sound effects
+
+1. In **Audio review**, pause near a line and choose **Place sound**, or open **Music & SFX**. The editor builds a temporary listening copy from selected takes. Fill any gaps before rendering.
+2. Choose **Music** or **Effects** and select **Import audio**. WAV, MP3, M4A, and FLAC are supported. The upload limit is 512 MB per request. To share files between books, place them in `music/` or `sound_effects/` and rescan.
+3. Click the waveform or jump to a time. Use the play button to audition a file, then press **+** to place it. Gold blocks are music and purple blocks are effects.
+4. Drag a block or set precise boundaries with **Start here** and **End here**. **Start in file** skips part of the original recording. **Loop** repeats it. **Lower under speech** reduces the volume during dialogue.
+5. Choose **Save cues** before leaving. **Render 25 s preview** also saves and starts the preview up to three seconds before the playhead.
+
+For example, to play forest ambience from 01:10 to 01:42, place it at 01:10, seek to 01:42, and choose **End here**. Loop the file if it lasts less than 32 seconds. Add a twig snap at 01:23.500 and preview the overlap.
+
+### Timing and playback
+
+Each cue follows a speech clip at a fixed offset. Changing an earlier pause moves the clip and cue together. The cue keeps its duration, so recheck the end after editing dialogue. Move or remove a cue before merging away its anchor. Restore, replace, or mute missing audio sources.
+
+**Play** approximates volume changes for a quick timing check. Render a preview for long files over 20 minutes, formats the player cannot decode, and an accurate mix with fades, looping, ducking, and peak limiting. The editor timeline excludes chapter announcements and gaps. Listen to the final export to verify transitions.
+
+### Continuous background music
+
+Timeline cues stop at chapter boundaries. For music that spans chapters, use **Normal track** in **Mastering**. Add an **Action track** and a [v1 cue map](../examples/Heirs_Music_Cues.json) to switch music for particular scenes. The first and last clips in each interval are inclusive. Transitions happen inside the interval.
+
+Music offsets are in seconds. Looping blends the seam. With looping off, the track plays once and ends in silence. Export adjacent chapters together to check the transition.
+
+## Export
+
+Set the title, author, series, and JPEG or PNG cover in **Book settings**. Resolve missing takes, failed replacements, flags, and provisional speakers for every chapter you plan to export. **Mastering** checks the selected audio files again before mixing.
+
+| Format | Audio | Use |
+| --- | --- | --- |
+| M4B | 160 kbps AAC, 48 kHz stereo | Audiobook with ordered chapter markers and cover art |
+| MP3 | 192 kbps, 48 kHz stereo | Playback on general-purpose audio players |
+| WAV | 16-bit PCM, 48 kHz stereo | Further editing, with RF64 for large files and no embedded cover |
+
+- Leave **Include placed sounds** on for timeline cues. Set both background tracks to **None** if you already placed all the music. For speech alone, also turn off placed sounds.
+- Select **Keep a separate dry WAV** for an additional unprocessed 24 kHz mono speech file.
+- Start with a 90-second preview. The defaults are −18 LUFS for speech, −30 LUFS for music, and a two-second chapter gap. Cached announcements enable a half-second gap. Ducking defaults to a 0.09 threshold, 2:1 ratio, 65 ms attack, and 700 ms release. Limiting and ducking can change final loudness.
+
+## Manage your library
+
+Open **Settings → General** to find the library folder and choose a theme. Studio stores the application and models separately. Close Studio before backing up the entire library, including the hidden `.audiobook-studio` folder.
+
+```text
+audiobook-project/
+  books/               EPUBs and scripts, one folder per book
+  music/               shared music and ambience
+  sound_effects/       shared effects
+  voices/              references, transcripts, and auditions
+  output/              original recordings, takes, chapters, and masters
+  scripts/             original voice plans and utilities
+  .audiobook-studio/   index, preferences, imports, logs, and older media
+```
+
+Place an EPUB or `script.json` in `books/<book name>/` to see it under **Available to import**. If both appear, choose the JSON to keep speaker assignments. Speaker colors persist across books. You can copy pronunciation rules from another book and review them before applying them.
+
+Use **Book settings → Project health & storage** to find missing files, inspect take sizes, or clear temporary listening copies. Keep linked originals in place. After an external render, choose **Rescan original cache** on the linked project.
+
+To remove a book from the library, finish or pause active jobs, then click the trash icon on the book’s card. Trash keeps the files on disk. Restore the book, recordings, and job history from **Settings → Trash**.
