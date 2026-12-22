@@ -4,7 +4,7 @@
 
 ## Prepare the script
 
-Choose **Library → Import book**. Each import creates a separate project.
+Choose **Library → Import book** or drop one EPUB or JSON voice plan onto the library. Check the title and choose **Create project**. Each import creates a separate project.
 
 | Source | What to check |
 | --- | --- |
@@ -29,13 +29,23 @@ Use **Test clone** to hear a new sentence before assigning a voice. Listen for l
 
 ## Generate and review takes
 
-Select chapters in the project overview. **Generate missing** fills gaps and replaces invalid clips. The disk estimate assumes 2.5 words per second and excludes retries.
+Select chapters in **Overview**. Search narrows the list while keeping your selection. **Select for review** selects chapters with flagged clips or speaker checks. The **Selection** panel shows the next action and job progress. **Generate missing** fills gaps and replaces invalid clips. The disk estimate assumes 2.5 words per second and excludes retries.
 
 Open **Audio review** to compare takes against the source and Whisper transcript. Filter by speaker or status, search by clip ID or text, or jump to a time on the speaker timeline. Flag issues as you listen.
 
-- To replace a reading, select the line and choose **Retry selected**. A failed retry leaves the earlier take available. Choose **Keep current performance** to resolve the failure if the earlier take sounds right.
+- To replace a reading, check its box and choose **Retry selected**. **Select visible** checks all clips matching the current filters. A failed retry leaves the earlier take available. Choose **Keep current performance** to resolve the failure if the earlier take sounds right.
 - To accept a transcript mismatch, listen to every word before choosing **Approve after listening**. **Accept exact alias** checks normalized words and duration.
 - To hear an unfinished chapter, build partial playback. Missing clips are skipped, so timestamps can change when the chapter is complete. Use the version menu to compare assemblies.
+
+In the desktop editor, the keyboard icon opens the shortcut list. Move focus outside text fields and controls to use the navigation keys.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+F | Find a clip in Script or Audio review |
+| Ctrl+S | Save clip edits, pacing, book settings or sound cues |
+| Up / Down | Move through clips that match the filters |
+| Alt+Up / Alt+Down | Switch chapters |
+| Space | Play or pause the timeline |
 
 **Job queue** runs one job at a time per library. Rejection counts include repeated attempts at the same line. Pause and cancel take effect at checkpoints, which can take time during model loading or encoding. See [recovering an interrupted job](runbook.md#recovery).
 

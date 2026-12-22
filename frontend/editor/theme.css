@@ -1,3 +1,4 @@
+@layer editor {
 @font-face{font-family:Inter;src:url(Inter_400Regular.ttf)}@font-face{font-family:Inter;src:url(Inter_700Bold.ttf);font-weight:600 900}
 :root{color-scheme:dark;--bg:#0c1016;--side:#10151d;--panel:#141b24;--inset:#0e141d;--line:#27303d;--lift:#1c2633;--ink:#f1f5fa;--muted:#98a7ba;--faint:#7e91a9;--accent:#65e4c4;--tint:#173932;--warn:#ffbd77;--hot:#ff9094;--blue:#99bcff;--rail:226px}
 :root.light{color-scheme:light;--bg:#f3f6f9;--side:#f9fbfd;--panel:white;--inset:#f4f6f8;--line:#dbe1e7;--lift:#e9eef4;--ink:#172232;--muted:#53667b;--faint:#64758b;--accent:#087560;--tint:#dcf5eb;--warn:#995417;--hot:#af3844;--blue:#23579b}
@@ -90,3 +91,64 @@ dialog{background:var(--panel);color:var(--ink);padding:0;border:1px solid var(-
 #sxScroll .sxBlock{min-width:8px;padding-inline:2px}
 #sxScroll .sxBlock.chosen{box-shadow:0 0 0 1px var(--ink)}
 #desk .sxRow button:focus-visible{outline-offset:-2px}
+
+/* Match the Spectrum workspace while keeping the standalone editor independent. */
+:root {
+  --bg: #1b1b1b; --side: #232323; --panel: #292929; --inset: #171717;
+  --line: #404040; --lift: #383838; --ink: #f5f5f5; --muted: #b5b5b5; --faint: #a0a0a0;
+  --accent: #91bfff; --tint: #253957; --blue: #91bfff; --warn: #ffbd75;
+}
+:root.light {
+  --bg: #f5f5f5; --side: #e9e9e9; --panel: white; --inset: #f4f4f4;
+  --line: #cecece; --lift: #ddd; --ink: #222; --muted: #5d5d5d; --faint: #686868;
+  --accent: #175db8; --tint: #e2eeff; --blue: #175db8;
+}
+::selection { background: #488afa63 }
+.brand i { color: #8fbfff; background: #102755; border-radius: 7px }
+#page { padding: 22px 24px 44px }
+.title { margin-bottom: 18px; flex-wrap: wrap }
+.title h1 { font-size: 24px; letter-spacing: -.65px }
+.title p { margin-top: 3px }
+.head, .pad { padding: 15px 16px }
+.card { border-radius: 8px }
+.stack { gap: 12px }
+.two, .split, .sxGrid { gap: 12px }
+h2 { font-size: 16px; letter-spacing: -.3px }
+h3 { font-size: 14px }
+button, .btn, input, select, textarea { min-height: 32px; padding: 6px 10px; border-radius: 6px }
+button, .btn { background: var(--lift); border-color: transparent }
+button:hover, .btn:hover { border-color: var(--faint) }
+button.primary, #sxPlay { background: #3755e9; border-color: transparent; color: white; border-radius: 18px }
+button.primary:hover, #sxPlay:hover { background: #2844d8; color: white }
+button.icon, button.ghost, button.link { background: transparent }
+button.ghost:hover, button.icon:hover { background: var(--lift) }
+button.circle { border-radius: 50% }
+.chapter-picker { display: flex; gap: 2px; align-items: center; min-width: 0 }
+.chapter-picker select { max-width: 205px }
+#inspect textarea { min-height: 80px }
+#inspect .source { max-height: 145px; overflow: auto }
+.edit-panes { grid-template-columns: minmax(0, 1.45fr) minmax(338px, 1fr) }
+.edit-panes > section { position: sticky; top: 62px; max-height: calc(100vh - 78px); overflow-y: auto; scrollbar-width: thin }
+.cliprow { padding: 10px 14px; align-items: center }
+.cliprow.selected { box-shadow: inset 3px 0 var(--accent) }
+#rows, #sxFiles, #sxList { scrollbar-width: thin; scrollbar-color: var(--faint) transparent }
+.sxTracks, .sxBlank, .source, .timeline { border-radius: 5px }
+#sxPlay { border-radius: 50% }
+#sxTime, #time { font-family: ui-monospace, Consolas, monospace; color: var(--accent) }
+kbd { font-family: inherit; color: var(--ink); padding: 3px 7px; background: var(--inset); border: 1px solid var(--line); border-radius: 4px }
+@media(max-width: 1000px) {
+  #page { padding: 16px }
+  .title { gap: 10px }
+  .title h1 { font-size: 21px }
+  .edit-panes { grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr) }
+  .edit-panes .pad { padding: 12px }
+  .cliprow { gap: 6px; padding: 9px }
+  .cliprow .between { flex-wrap: wrap; gap: 3px }
+  .cliprow .row { flex-wrap: wrap; gap: 5px }
+  .split:has(#mix) { display: flex; flex-direction: column-reverse; align-items: stretch }
+}
+@media(max-width: 760px) {
+  .edit-panes { grid-template-columns: 1fr }
+  .edit-panes > section { max-height: none; position: static }
+}
+}

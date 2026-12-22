@@ -20,7 +20,7 @@
   <a href="https://github.com/sentine1588/audiobook-studio/actions/workflows/windows.yml"><img src="https://github.com/sentine1588/audiobook-studio/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows desktop build and tests"></a>
 </p>
 
-![The Night Crossing in the editor, with a harbor bell sound effect lined up under the narrator’s words “The bell rang twice and fell silent.”](docs/editor.png)
+![The Night Crossing in the editor, with music and a harbor bell effect placed on the timeline.](docs/editor.png)
 
 Import an EPUB, paste text, or open a speaker-tagged script. Studio generates English narration locally and exports **M4B with chapter markers**, **MP3**, or **WAV**. Your manuscript, voice samples, and recordings stay on your machine.
 

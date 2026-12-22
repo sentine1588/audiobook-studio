@@ -79,7 +79,7 @@ def stage_service(service):
 def main():
     if sys.platform != 'win32' or sys.maxsize < 2**32:
         raise SystemExit('Stage on Windows x64 with 64-bit Python.')
-    if not (ROOT / 'frontend/dist/index.html').exists():
+    if not all((ROOT / 'frontend/dist' / name).is_file() for name in ('index.html', 'editor.html')):
         raise SystemExit('Run npm run build in frontend first.')
     with tempfile.TemporaryDirectory() as temp:
         tmp = Path(temp)

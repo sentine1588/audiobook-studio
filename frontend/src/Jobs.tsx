@@ -1,3 +1,4 @@
+import { ActionButton } from "@react-spectrum/s2/ActionButton"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ListMusic, Pause, Play, Square, Terminal } from "lucide-react"
@@ -10,7 +11,7 @@ const kinds: Record<string, string> = {
 }
 const controls = { pause: Pause, resume: Play, cancel: Square }
 
-function JobCard({ job }: { job: Job }) {
+export function JobCard({ job }: { job: Job }) {
   const [showLog, setShowLog] = useState(false)
   const client = useQueryClient()
   const live = active(job.state)
@@ -43,11 +44,11 @@ function JobCard({ job }: { job: Job }) {
     <div className="row wrap">
       {actions(job.state).map(action => {
         const Icon = controls[action]
-        return <button key={action} disabled={control.isPending} onClick={() => {
+        return <ActionButton key={action} isDisabled={control.isPending} onPress={() => {
           if (action !== "cancel" || window.confirm("Cancel job #" + job.id + "? Completed takes will be kept.")) control.mutate(action)
-        }}><Icon />{action[0].toUpperCase() + action.slice(1)}</button>
+        }}><Icon />{action[0].toUpperCase() + action.slice(1)}</ActionButton>
       })}
-      <button onClick={() => setShowLog(!showLog)} aria-expanded={showLog}><Terminal />{showLog ? "Hide log" : "View log"}</button>
+      <ActionButton onPress={() => setShowLog(!showLog)} aria-expanded={showLog}><Terminal />{showLog ? "Hide log" : "View log"}</ActionButton>
     </div>
     {showLog && (log.isPending ? <Loading /> : log.error ? <ErrorNotice error={log.error} /> : <pre>{log.data || "No output yet."}</pre>)}
   </article>
@@ -66,7 +67,7 @@ export function Jobs({ jobs }: { jobs: Job[] }) {
     {!!history.length && <>
       <h2>History</h2>
       {history.slice(0, limit).map(job => <JobCard key={job.id} job={job} />)}
-      {limit < history.length && <button onClick={() => setLimit(limit + 20)}>Show older jobs</button>}
+      {limit < history.length && <ActionButton onPress={() => setLimit(limit + 20)}>Show older jobs</ActionButton>}
     </>}
   </>
 }

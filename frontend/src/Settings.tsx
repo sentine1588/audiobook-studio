@@ -1,3 +1,6 @@
+import { ActionButton } from "@react-spectrum/s2/ActionButton"
+import { Button } from "@react-spectrum/s2/Button"
+import { ToggleButton } from "@react-spectrum/s2/ToggleButton"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Check, Cpu, Download, FolderOpen, LoaderCircle, Moon, RotateCcw,
@@ -36,7 +39,7 @@ function General({ library }: { library?: Library }) {
   return <>
     <ErrorNotice error={prefs.error || save.error} />
     {prefs.isPending && <Loading />}
-    {prefs.isError && <button onClick={() => prefs.refetch()}>Retry</button>}
+    {prefs.isError && <ActionButton onPress={() => prefs.refetch()}>Retry</ActionButton>}
     {prefs.data && <section className="panel stack">
       <div className="between wrap">
         <h2>Workspace defaults</h2>
@@ -45,8 +48,8 @@ function General({ library }: { library?: Library }) {
       <div className="setting between wrap">
         <div><h3>Appearance</h3><p>Use the same theme in the workspace and editor.</p></div>
         <div className="row" role="group" aria-label="Appearance">
-          <button aria-pressed={!light} disabled={save.isPending} onClick={() => save.mutate({ theme: "dark" })}><Moon />Dark</button>
-          <button aria-pressed={light} disabled={save.isPending} onClick={() => save.mutate({ theme: "light" })}><Sun />Light</button>
+          <ToggleButton isSelected={!light} isDisabled={save.isPending} onPress={() => save.mutate({ theme: "dark" })}><Moon />Dark</ToggleButton>
+          <ToggleButton isSelected={light} isDisabled={save.isPending} onPress={() => save.mutate({ theme: "light" })}><Sun />Light</ToggleButton>
         </div>
       </div>
       <div className="setting between wrap">
@@ -62,9 +65,9 @@ function General({ library }: { library?: Library }) {
       <h2>Workspace folders</h2>
       <code>{library.root}</code>
       {library.explorer ? <div className="row wrap">
-        {folders.map(name => <button key={name} disabled={folder.isPending} onClick={() => folder.mutate(name)}>
+        {folders.map(name => <ActionButton key={name} isDisabled={folder.isPending} onPress={() => folder.mutate(name)}>
           <FolderOpen />{name === "sound_effects" ? "Sound effects" : name[0].toUpperCase() + name.slice(1)}
-        </button>)}
+        </ActionButton>)}
       </div> : <p>This folder contains your books, recordings, and exports.</p>}
       <ErrorNotice error={folder.error} />
     </section>}
@@ -84,9 +87,9 @@ function Trash({ library }: { library: Library }) {
     {restore.isSuccess && <p className="green" role="status">Project restored to the Library.</p>}
     {library.trash.map(book => <div className="setting between wrap" key={book.id}>
       <div><h3>{book.title}</h3><small>Revision {book.rev} · Moved {new Date(book.at * 1000).toLocaleString()}</small></div>
-      <button disabled={restore.isPending} aria-label={"Restore " + book.title} onClick={() => restore.mutate(book.id)}>
+      <ActionButton isDisabled={restore.isPending} aria-label={"Restore " + book.title} onPress={() => restore.mutate(book.id)}>
         <RotateCcw />Restore
-      </button>
+      </ActionButton>
     </div>)}
   </section>
 }
@@ -113,7 +116,7 @@ function VoiceSetup() {
   if (setup.isPending) return <Loading />
   if (!data && setup.error) return <div className="row wrap">
     <ErrorNotice error={setup.error} />
-    <button onClick={() => setup.refetch()}>Check voice setup again</button>
+    <ActionButton onPress={() => setup.refetch()}>Check voice setup again</ActionButton>
   </div>
   if (!data?.available) return null
   const working = install.isPending || data.state === "running"
@@ -133,23 +136,23 @@ function VoiceSetup() {
     <div><div className="label">Local models</div><code>{data.models}</code></div>
     {data.message && <p role="status" className={data.state === "failed" ? "notice error" : "notice"}>{data.message}</p>}
     <ErrorNotice error={setup.error || install.error} />
-    {!working && data.runtime && <button onClick={() => install.mutate(false)}>
+    {!working && data.runtime && <ActionButton onPress={() => install.mutate(false)}>
       {data.state === "failed" ? "Retry GPU check" : "Check GPU"}
-    </button>}
-    {!working && !missing && data.runtime && <button onClick={() => install.mutate(true)}>
+    </ActionButton>}
+    {!working && !missing && data.runtime && <ActionButton onPress={() => install.mutate(true)}>
       Verify offline model loading
-    </button>}
+    </ActionButton>}
     {!working && (missing || !data.runtime) && <>
       <p>Setup downloads several gigabytes over the internet. Keep Studio open until it finishes.</p>
       <div className="row wrap">
-        {data.damaged.length > 0 && <button className="primary" onClick={() => {
+        {data.damaged.length > 0 && <Button variant="accent" onPress={() => {
           if (window.confirm("Download verified models and keep incompatible folders as backups alongside them?"))
             install.mutate("repair")
-        }}>Repair models</button>}
-        {missing && !data.damaged.length && <button className="primary" onClick={() => install.mutate(true)}>
+        }}>Repair models</Button>}
+        {missing && !data.damaged.length && <Button variant="accent" onPress={() => install.mutate(true)}>
           <Download />{data.runtime ? "Download missing models" : "Install runtime & models"}
-        </button>}
-        {!data.runtime && <button onClick={() => install.mutate(false)}><Download />Install runtime only</button>}
+        </Button>}
+        {!data.runtime && <ActionButton onPress={() => install.mutate(false)}><Download />Install runtime only</ActionButton>}
       </div>
     </>}
   </section>
