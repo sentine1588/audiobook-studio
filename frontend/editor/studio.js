@@ -111,6 +111,7 @@ window.addEventListener('beforeunload',event=>{
  }
 })
 function navigation(){
+ if(window.renderEditorShell)return telemetry()
  const nav=names=>`<nav>${names.map(x=>btn('nav:'+x,pages[x][0],pages[x][1],view===x?'active':'')).join('')}</nav>`
  const project=desktop
    ?btn('workspace','Back to workspace','ChevronLeft','ghost')
@@ -126,6 +127,15 @@ function navigation(){
  telemetry()
 }
 function telemetry(){
+ if(window.renderEditorShell){
+   if(!b){location.replace('/studio/');return}
+   window.renderEditorShell({
+     title:b.title,view,light:document.documentElement.classList.contains('light'),
+     active:jobs.filter(live).length,error:sys?.queue_error,
+     run:name=>action(name).catch(fail)
+   })
+   return
+ }
  if(!$('#device'))return
  $('#device').innerHTML=`<div class="row"><span class="dot teal"></span><b>Local studio</b></div>${sys?`<small>${esc(sys.gpu?sys.gpu.name.replace('NVIDIA GeForce ','')+' • '+sys.gpu.usage+'%':'GPU data unavailable')}</small>${sys.gpu?bar(sys.gpu.used*100/sys.gpu.total)+`<small>${(sys.gpu.used/1024).toFixed(1)} / ${Math.round(sys.gpu.total/1024)} GB VRAM</small>`:''}<small>${size(sys.free)} free on disk</small>`:''}`
  const q=jobs.filter(live)
@@ -167,13 +177,15 @@ async function go(v,reset=true,next=ch,opening=null,selected=null){
  pageContext=book&&{book:book.id,chapter:ch,rev:book.rev}
  if(localVoice)localVoice.pause();audioList=[]
  view=v;navigation();if(reset)window.scrollTo(0,0)
- $('#rail').classList.remove('show')
+ $('#rail')?.classList.remove('show')
+ rememberLocation()
  // Pause before unmounting. Media events may arrive after navigation.
  const previous=$('#track')
  if(previous){
    previous.onplay=previous.onpause=previous.ontimeupdate=previous.onseeked=previous.onloadedmetadata=null
    previous.pause()
  }
+ window.renderClips?.(null)
  $('#page').innerHTML=({library,overview,script:editor,review:editor,voices,generate,pace,sound:soundPage,master,settings})[view]()
  if(v==='overview'||v==='generate')renderChapters()
  if(v==='review'||v==='script'){drawRows();await inspectClip()}
@@ -215,7 +227,16 @@ function production(){
  <div class="between pad wrap"><div class="row"><strong id="selected"></strong>${btn('selectAll','All','CheckCheck','ghost small')}${btn('clear','Clear','','ghost small')}</div><div class="actions">${btn('assemble','Assemble','Layers3')}${btn('render','Generate selected','Play','primary')}</div></div></section>`
 }
 function visible(){return b.chapters.filter(x=>$('#scope').value==='All chapters'||stateOf(x)===$('#scope').value)}
+function rememberLocation(){
+ if(!window.renderEditorShell||!b)return
+ const url=new URL(location.href)
+ url.searchParams.set('view',view)
+ url.searchParams.set('chapter',ch)
+ url.searchParams.set('selected',chapters().filter(n=>selection.has(n)).join(','))
+ history.replaceState(null,'',url)
+}
 function renderChapters(){
+ rememberLocation()
  let xs=visible()
  $('#chapterRows').innerHTML=xs.map(x=>`<tr><td><input type="checkbox" data-select="${x.n}" aria-label="Chapter ${x.n}" ${selection.has(x.n)?'checked':''}></td><td>${btn('chapter:'+x.n,'Chapter '+pad(x.n),'','link')}${x.name?`<div class="muted limit clip">${esc(x.name)}</div>`:''}</td><td>${labelState(stateOf(x))}</td><td class="mono">${x.done} <span class="quiet">/ ${x.total}</span></td><td>${bar(x.done*100/x.total)}</td><td class="right"><div class="row" style="justify-content:end">${ib('script:'+x.n,'FileText','Edit script')}${ib('chapter:'+x.n,'Headphones','Review audio')}</div></td></tr>`).join('')||'<tr><td colspan="6">No matching chapters.</td></tr>'
  $('#selected').textContent=selection.size+' selected'
@@ -255,7 +276,14 @@ async function updateJobs(){
 }
 
 
-const picker=()=>`<select id="chapter" aria-label="Select chapter">${opts(b.chapters.map(x=>[x.n,'Chapter '+pad(x.n)]),ch)}</select>`
+function picker(){
+ const index=chapters().indexOf(ch)
+ return `<div class="chapter-picker">
+ ${btn('prevchapter','','ChevronLeft','icon','aria-label="Previous chapter" title="Previous chapter" '+(index<=0?'disabled':''))}
+ <select id="chapter" aria-label="Select chapter">${opts(b.chapters.map(x=>[x.n,'Chapter '+pad(x.n)+(x.name?' · '+x.name:'')]),ch)}</select>
+ ${btn('nextchapter','','ChevronRight','icon','aria-label="Next chapter" title="Next chapter" '+(index>=b.chapters.length-1?'disabled':''))}
+ </div>`
+}
 const assemblies=()=>assets('assembly').filter(a=>a.meta.ch===ch)
 const speakerName=role=>role.replaceAll('_',' ').replace(/\b[a-z]/g,c=>c.toUpperCase())
 function legendMarkup(markers,colors){
@@ -322,7 +350,8 @@ async function wirePlayer(){
  paint();tick()
 }
 function highlight(scroll){
- $$('[data-clip]').forEach(el=>el.classList.toggle('selected',el.dataset.clip===cid))
+ if($('#clip-browser')&&window.renderClips)drawRows()
+ else $$('[data-clip]').forEach(el=>el.classList.toggle('selected',el.dataset.clip===cid))
  if(scroll)$('[data-clip="'+cid+'"]')?.scrollIntoView({block:'nearest'})
 }
 function editor(){
@@ -330,12 +359,24 @@ function editor(){
  const append=desktop&&!rev?ib('append','Plus','Add a chapter'):''
  return title(rev?'Audio review':'Script editor',rev?'Select a take, jump to a timestamp or flag an issue.':'Original text stays available alongside pronunciation edits.',picker()+append+(!rev?btn('dictionary','Pronunciations','NotebookText'):'')+btn('retry','Retry selected','RotateCw','primary'))+
  `<div class="stack">${rev?transport():''}${rows.some(x=>x.inferred)?`<div class="notice between wrap">Speaker assignments are provisional. Check them before final export. ${btn('reviewed','Confirm this chapter','CheckCheck','small')}</div>`:''}
- <div class="split"><section class="card"><div class="pad stack tight"><input type="search" placeholder="Search clip ID, text or transcript" id="find" value="${esc(search)}"><div class="wrap">
+ <div class="split edit-panes">${window.renderClips?'<section class="card" id="clip-browser"></section>':`<section class="card"><div class="pad stack tight"><input type="search" placeholder="Search clip ID, text or transcript" id="find" value="${esc(search)}"><div class="wrap">
  <select id="speaker" aria-label="Role filter">${opts([['','All roles'],...b.roles.map(r=>[r,r])],speaker)}</select><select id="filter" aria-label="Clip status">${opts([['','All clips'],['review','Needs review'],['missing','Missing'],['verified','Verified'],['flag','Flagged'],['diff','Text changed'],['inferred','Check speaker']],filter)}</select><small id="rowCount"></small></div></div>
- <div class="cliplist" id="rows"></div></section><section class="card pad stack" id="inspect"></section></div></div>`
+ <div class="cliplist" id="rows"></div></section>`}<section class="card pad stack" id="inspect"></section></div></div>`
 }
 function drawRows(){
  const match=rows.filter(x=>(!speaker||x.role===speaker)&&(!filter||filter===x.status||filter==='review'&&(x.replacement_failed||x.flag||x.inferred)||filter==='flag'&&x.flag||filter==='diff'&&x.source!==x.text||filter==='inferred'&&x.inferred)&&[x.id,x.text,x.heard,x.source].join(' ').toLowerCase().includes(search.toLowerCase()))
+ if(window.renderClips){
+   const retry=$('[data-do="retry"]')
+   retry.disabled=!chosen.size
+   retry.title=chosen.size?'Generate replacement takes':'Select clips to retry'
+   return window.renderClips({
+     clips:match,active:cid,roles:b.roles,chosen:new Set(chosen),search,speaker,filter,
+     update:(text,role,status)=>{search=text;speaker=role;filter=status;drawRows()},
+     pick:(ids,checked)=>{for(const id of ids)chosen[checked?'add':'delete'](id);drawRows()},
+     inspect:id=>selectClip(id).catch(fail),
+     play:id=>action('audition:'+id).catch(fail)
+   })
+ }
  $('#rowCount').textContent=match.length+' clips • '+chosen.size+' selected'
  $('#rows').innerHTML=match.map(x=>`<div class="cliprow ${x.id===cid?'selected':''}" data-clip="${x.id}"><input type="checkbox" data-pick="${x.id}" aria-label="Select ${x.id}" ${chosen.has(x.id)?'checked':''}><div class="grow"><div class="between"><div class="row"><span class="mono quiet">${x.id}</span><b class="teal">${esc(x.role)}</b></div>${x.flag?badge('Flagged','warn'):x.replacement_failed?badge('Take failed','warn'):x.inferred?badge('Check role','warn'):badge(x.status,x.take?'teal':x.status==='review'?'warn':'muted')}</div><p>${esc(x.text)}</p></div>${x.take?ib('audition:'+x.take,'Play','Listen'):''}</div>`).join('')||empty('Search','No matching clips')
 }
@@ -394,27 +435,39 @@ function voices(){
 function output(a){
  return `<div class="pad stack tight"><div class="between wrap"><b>${esc(a.name)}</b><div class="actions"><small>${stamp(a.at)}</small>${download('asset',a.id)}</div></div>${player('asset',a.id)}<details><summary>File location</summary><code>${esc(lib.root+'/'+a.path)}</code></details></div>`
 }
+function showExportRange(){
+ const all=$('#mix [name=range]').value==='all'
+ const nums=chapters().filter(n=>all||selection.has(n))
+ $('#exportRange').textContent=all?nums.length+' chapters':nums.length?'Chapters '+nums.join(', '):'Select chapters in Overview or choose Whole book.'
+ $('#mix button[type=submit]').disabled=!nums.length
+}
 function master(){
  const vals=mixPreferences()
  delete vals.range;delete vals.previewChapter
  const music=[['','None'],...assets('music').map(x=>[x.id,x.name])],headings=assets('heading').length
  const chosen=chapters().filter(x=>selection.has(x))
- const form=`<form class="card pad stack" id="mix"><h2>Export settings</h2>${sel('format','Format',[['m4b','M4B · AAC 160 kbps · Chapters'],['mp3','MP3 · 192 kbps'],['wav','WAV · 48 kHz stereo']])}
+ const form=`<form class="card pad stack" id="mix"><h2>Export settings</h2>
+ ${sel('range','Chapters',[['all','Whole book'],['selected','Selected chapters ('+chosen.length+')']],chosen.length===chapters().length?'all':'selected')}
+ <small id="exportRange"></small>
+ ${sel('format','Format',[['m4b','M4B · AAC 160 kbps · Chapters'],['mp3','MP3 · 192 kbps'],['wav','WAV · 48 kHz stereo']])}
  <div class="two">${num('speech','Speech · LUFS',-18,-30,-12,.5)}${num('gap','Chapter gap · seconds',headings?.5:2,0,15,.05)}</div>
  ${check('dry','Keep a separate dry WAV')}${headings?check('headings','Include cached chapter announcements',true):''}
+ ${sub('Export audiobook','Disc3')}
  <div class="between divider wrap"><h3>Music &amp; SFX</h3>${btn('nav:sound','Edit timeline','Music','small')}</div>
  ${check('placed','Include placed sounds ('+Object.values(b.soundtrack||{}).flat().filter(x=>!x.muted).length+' active)',true)}
- <div class="between divider"><h3>Background music</h3>${ib('music','Upload','Import music')}</div>
+ <details class="divider stack" ${music.length>1?'open':''}><summary>Background music</summary>
+ <div class="stack">${btn('music','Import music','Upload')}
  ${sel('music','Normal track',music)}${sel('action','Action track',music)}
  <div class="row"><div class="grow">${sel('cues','Action cues',[[ '',b.id==='existing'?'Original scene cues':'Upload cue map'],...assets('cues').map(x=>[x.id,x.name])])}</div>${ib('cues','Upload','Upload cue JSON')}</div>
  <div class="two">${num('level','Normal · LUFS',-30,-45,-20,.5)}${num('action_level','Action · LUFS',-30,-45,-20,.5)}</div>
  ${num('offset','Music start · seconds',0,0,86400,.1)}${check('loop','Loop with seam crossfade',true)}
  <details><summary>Sidechain ducking</summary><div class="two">${num('threshold','Threshold',.09,.001,1,.001)}${num('ratio','Ratio',2,1,10,.1)}${num('attack','Attack · ms',65,1,1000)}${num('release','Release · ms',700,20,4000)}</div></details>
+ </div></details>
  <div class="divider stack tight"><h3>Preview</h3>${sel('previewChapter','Chapter',chapters().map(n=>[n,'Chapter '+n]),ch)}
  <div class="two">${num('start','Start · seconds',0,0,86400,.1)}${num('length','Duration · seconds',90,1,600,.1)}</div>
  ${btn('preview','Render preview','Play')}</div>
- <div class="divider stack tight"><h3>Final export</h3>${sel('range','Chapters',[['all','Whole book'],['selected','Selected chapters ('+chosen.length+')']],chosen.length===chapters().length?'all':'selected')}<small>Selection · ${chosen.join(', ')||'None'}</small>${sub('Export audiobook','Disc3')}</div></form>`
- setTimeout(()=>{if(!$('#mix'))return;for(let [k,v] of Object.entries(vals)){let el=$('#mix').elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=v;else if(el.type!=='select-one'||[...el.options].some(o=>o.value===String(v)))el.value=v}},0)
+ </form>`
+ setTimeout(()=>{if(!$('#mix'))return;showExportRange();for(let [k,v] of Object.entries(vals)){let el=$('#mix').elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=v;else if(el.type!=='select-one'||[...el.options].some(o=>o.value===String(v)))el.value=v}},0)
  return title('Mastering','Export from verified speech with versioned audio and chapter markers.',btn('nav:settings','Book metadata','Settings2'))+`<div class="split"><div class="stack"><div class="card">${head('Listening room',btn('music','Add music','Plus','small'))}${assets('preview').length?output(assets('preview')[0]):empty('Headphones','Preview the mix','Choose a chapter and render a short section to hear your settings.')}</div><div class="card">${head('Export history')}${b.assets.filter(x=>['master','dry','preview'].includes(x.kind)).map(output).join('')||empty('Disc3','No exports yet')}</div>${assets('music').length?`<div class="card">${head('Music library')}${assets('music').map(output).join('')}</div>`:''}</div>${form}</div>`
 }
 function settings(){
@@ -471,7 +524,7 @@ async function queue(kind,extra={}){
 }
 async function exportMix(preview){
  if(!$('#mix').reportValidity())return
- const data=rememberMix(),nums=preview?[+data.previewChapter]:data.range==='all'?chapters():[...selection]
+ const data=rememberMix(),nums=preview?[+data.previewChapter]:chapters().filter(n=>data.range==='all'||selection.has(n))
  delete data.previewChapter;delete data.range
  await queue(preview?'preview':'master',{...data,chapters:nums})
 }
@@ -524,6 +577,17 @@ async function action(a){
  const [k,v]=a.split(':'),x=rows.find(x=>x.id===cid)
  let t=$('#track')
  switch(k){
+ case 'prevchapter':case 'nextchapter':{
+   const target=chapters()[chapters().indexOf(ch)+(k==='prevchapter'?-1:1)]
+   if(target!==undefined)await go(view,true,target)
+   break}
+ case 'shortcuts':
+   modal('Keyboard shortcuts',`<div class="stack">${[
+     ['Save edits, settings, pacing or cues','Ctrl + S'],['Search clips','Ctrl + F'],
+     ['Play or pause timeline','Space'],['Previous or next visible clip','↑ / ↓'],
+     ['Previous or next chapter','Alt + ↑ / ↓'],['Close dialog','Esc']
+   ].map(([name,keys])=>`<div class="between"><span>${name}</span><kbd>${keys}</kbd></div>`).join('')}</div>`)
+   break
  case 'workspaceSettings':case 'workspace':
    if(!discardPage())return
    await flushMix()
@@ -534,6 +598,7 @@ async function action(a){
  case 'theme':{
    const theme=document.documentElement.classList.toggle('light')?'light':'dark'
    navigation()
+   if(window.renderClips&&$('#clip-browser'))drawRows()
    await savePreferences({theme})
    break}
  case 'placeSound':{const m=marks.findLast(x=>x.start<=t.currentTime);soundJump=m?{id:m.id,offset:t.currentTime-m.start}:null;await refresh();await go('sound');break}
@@ -583,7 +648,16 @@ async function action(a){
  case 'audition':$$('audio').forEach(a=>a.pause());if(localVoice)localVoice.pause();localVoice=new Audio(url('take',v));await localVoice.play();break
  case 'compare':sequence($$('#takes audio'));break
  case 'sequence':sequence($$('[data-compare]:checked').map(x=>x.closest('.card').querySelector('audio')).filter(Boolean));break
- case 'prevclip':case 'nextclip':{const z=rows[rows.indexOf(x)+(k==='prevclip'?-1:1)];if(z){await selectClip(z.id);highlight(true)}break}
+ case 'prevclip':case 'nextclip':{
+   const ids=$$('[data-clip]').map(el=>el.dataset.clip),i=ids.indexOf(cid)
+   const target=ids[i<0?(k==='prevclip'?ids.length-1:0):i+(k==='prevclip'?-1:1)]
+   if(target){
+     const followFocus=document.activeElement?.matches('.clip-content')
+     await selectClip(target)
+     highlight(true)
+     if(followFocus)$('[data-clip="'+cid+'"] .clip-content')?.focus({preventScroll:true})
+   }
+   break}
  case 'play':if(t.paused)await t.play();else t.pause();break
  case 'seek':{const z=sec($('#seek').value);if(!Number.isFinite(z)||z<0||z>=t.duration)throw Error('Enter a time inside this recording.');t.currentTime=z;break}
  case 'back':case 'next':{const i=marks.findLastIndex(m=>m.start<=t.currentTime);t.currentTime=marks[Math.max(0,Math.min(marks.length-1,i+(k==='back'?-1:1)))].start;break}
@@ -605,6 +679,7 @@ document.addEventListener('click',async e=>{
  try{
  if(el?.dataset.do==='borrowRule'){const f=$('#rule');f.elements.namedItem('find').value=el.dataset.from;f.elements.namedItem('replace').value=el.dataset.to;return}
  if(el){el.disabled=true;try{await action(el.dataset.do)}finally{el.disabled=false}return}
+ if(e.target.closest('#clip-browser'))return
  const r=e.target.closest('[data-clip]');if(r&&!e.target.matches('input'))await selectClip(r.dataset.clip)
  }catch(err){fail(err)}
 })
@@ -639,6 +714,7 @@ document.addEventListener('change',async e=>{
  if(el.id==='speaker'){speaker=el.value;drawRows()}
  if(el.id==='version'){if(!discardClip()){el.value=activeAsset;return}activeAsset=el.value;await go(view,false)}
  if(el.name==='batch'){batch=+el.value;if(b.attention!=='sdpa'){el.value=1;batch=1;notify('FlashAttention uses the single-clip worker.')}}
+ if(el.name==='range')showExportRange()
  if(el.closest('#mix'))rememberMix()
  }catch(err){fail(err)}
 })
@@ -646,7 +722,37 @@ document.addEventListener('input',e=>{
  if(e.target.closest('#mix'))mixDirty=true
  if(e.target.id==='find'){search=e.target.value;drawRows()}
 })
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='seek')action('seek').catch(fail)})
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.isComposing||$('#modal').open||$('#page').inert)return
+ const command=e.ctrlKey||e.metaKey
+ const key=e.key.toLowerCase()
+ if(command&&key==='s'){
+   e.preventDefault()
+   if(!e.repeat&&!pendingWrites){
+     const form=$('#edit, #pace, #settings')
+     if(form)form.requestSubmit()
+     else $('#sxSave')?.click()
+   }
+   return
+ }
+ if(command&&key==='f'){
+   const find=$('#find, #clip-browser input[type=search]')
+   if(find){e.preventDefault();find.focus();find.select()}
+   return
+ }
+ if(e.key==='Enter'&&e.target.id==='seek'){action('seek').catch(fail);return}
+ if(command||e.shiftKey||e.target.closest('input,textarea,select,button:not(.clip-content),a,audio,summary,[contenteditable],[role="button"],[role="listbox"]'))return
+ const forward=e.key==='ArrowDown',arrow=forward||e.key==='ArrowUp'
+ if(arrow&&e.altKey&&$('#chapter')){
+   e.preventDefault();if(!e.repeat)action(forward?'nextchapter':'prevchapter').catch(fail)
+ }else if(arrow&&!e.altKey&&$('#rows')){
+   e.preventDefault();if(!e.repeat)action(forward?'nextclip':'prevclip').catch(fail)
+ }else if(e.key===' '&&!e.altKey&&($('#track')||$('#sxPlay'))){
+   e.preventDefault();if(e.repeat)return
+   if($('#track'))action('play').catch(fail)
+   else $('#sxPlay').click()
+ }
+})
 document.addEventListener('play',e=>{$$('audio').forEach(a=>{if(a!==e.target)a.pause()});if(localVoice&&e.target!==localVoice)localVoice.pause()},true)
 function cancelModal(){
  return !textChanged('#modal form') || confirm('Discard unsaved changes?')

@@ -61,6 +61,9 @@ def main(bundle):
         browser = pw.chromium.launch()
         page = browser.new_page()
         errors = []
+        # The packaged UI must work without network access, including font loads.
+        page.on('request', lambda req: errors.append(req.url)
+                if req.url.startswith(('http:', 'https:')) and not req.url.startswith('http://127.0.0.1:') else None)
         page.on('pageerror', lambda err: errors.append(err.stack or str(err)))
         # Exercise the same cancellable event used by the native close handler.
         may_close = "window.dispatchEvent(new Event('beforeunload', {cancelable: true}))"
@@ -78,7 +81,7 @@ def main(bundle):
             page.get_by_role('heading', name='Environment', exact=False).wait_for()
             page.get_by_role('navigation', name='Workspace').get_by_text('Library').click()
             page.get_by_role('button', name='Import book').click()
-            page.get_by_role('button', name='Paste text').click()
+            page.get_by_role('dialog').get_by_role('button', name='Paste text').click()
             page.get_by_label('Book title').fill('Le café')
             page.get_by_label('Manuscript').fill('A new day began.')
             assert not page.evaluate(may_close)
@@ -132,7 +135,11 @@ def main(bundle):
             pid = response.json()['id']
             book = base + '/api/books/' + pid
             page.goto(base + '/studio/?book=' + pid)
-            page.locator('.chapter input').first.uncheck()
+            page.get_by_role('checkbox', name='Select chapter 1').press('Space')
+            page.reload()
+            page.get_by_text('· 1 selected', exact=True).wait_for()
+            page.get_by_role('searchbox', name='Search chapters').fill('chapter 2')
+            assert page.locator('.chapter').count() == 1
             page.get_by_role('link', name='Mastering', exact=True).click()
             assert page.locator('[name=range]').input_value() == 'selected'
             with page.expect_request(lambda r: r.url == book + '/jobs') as req:
@@ -146,18 +153,33 @@ def main(bundle):
             page.get_by_text('· 1 selected', exact=True).wait_for()
             page.get_by_role('link', name='Edit chapter 1', exact=True).click()
             assert text.input_value() == 'The fog lifted above the inlet.'
+            page.keyboard.press('Control+f')
+            search = page.get_by_role('searchbox', name='Search clips')
+            assert search.evaluate('el => document.activeElement === el')
+            search.fill('Are we there')
+            page.get_by_role('checkbox', name='Select visible (1)').press('Space')
+            assert page.get_by_role('checkbox', name='Select 002-01').is_checked()
+            page.get_by_role('button', name='Reset filters').click()
+            page.get_by_role('button', name='Role filter').click()
+            page.get_by_role('option', name='narrator', exact=True).click()
+            page.locator('[data-clip="001-01"] .spoken-line').click()
+            page.keyboard.press('ArrowDown')
+            page.get_by_role('heading', name='Clip 003-01').wait_for()
+            page.get_by_role('button', name='Reset filters').click()
             page.route('**/chapters/2', lambda route: route.fulfill(status=503, json={'detail': 'Load failed'}))
             page.locator('#chapter').select_option('2')
             page.get_by_text('Load failed', exact=True).wait_for()
             assert page.locator('#chapter').input_value() == '1'
-            page.locator('[data-clip="002-01"] p').click()
+            page.locator('[data-clip="002-01"] .spoken-line').click()
             text.fill('Are we there yet?')
-            page.get_by_role('button', name='Save edits').click()
+            text.press('ArrowDown')
+            assert text.input_value() == 'Are we there yet?'
+            text.press('Control+s')
             page.get_by_text('Changes saved').wait_for()
             assert page.request.get(book + '/chapters/1').json()[1]['text'] == 'Are we there yet?'
             assert page.request.get(book + '/chapters/2').json()[1]['text'] == 'Look!'
             page.unroute('**/chapters/2')
-            page.locator('#chapter').select_option('2')
+            page.get_by_role('button', name='Next chapter', exact=True).click()
             page.locator('#edit textarea').filter(has_text='Beyond the shore, the light returned.').wait_for()
             for name, field, value in [('Book settings', '#settings input[name=title]', 'Unsaved'),
                                        ('Pacing', '#pace input', '1234')]:

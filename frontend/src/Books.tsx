@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useMutation } from "@tanstack/react-query"
-import {
-  ArrowRight, BookOpen, Cpu, FileText, FolderOpen,
-  LibraryBig, Plus, RefreshCw, Search, Trash2, Upload, X,
-} from "lucide-react"
+import { ActionButton } from "@react-spectrum/s2/ActionButton"
+import { Button } from "@react-spectrum/s2/Button"
+import { LinkButton } from "@react-spectrum/s2/LinkButton"
+import { ToggleButton } from "@react-spectrum/s2/ToggleButton"
+import { SearchField } from "@react-spectrum/s2/SearchField"
+import { TextField } from "@react-spectrum/s2/TextField"
+import { TextArea } from "@react-spectrum/s2/TextArea"
+import { FileText, FolderOpen, LayoutGrid, List, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react"
 import { api, type Library } from "./api"
 import { ErrorNotice, projectUrl, systemUrl, trashUrl } from "./common"
+import { IconAction } from "./Shell"
+import { SoundArt } from "./SoundArt"
 
-function ImportBook({ close }: { close: () => void }) {
+function ImportBook({ close, initial }: { close: () => void; initial: "paste" | "file" | File }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const submitted = useRef(false)
-  const [paste, setPaste] = useState(false)
+  const [paste, setPaste] = useState(initial === "paste")
+  const [file, setFile] = useState<File | null>(initial instanceof File ? initial : null)
+  const [title, setTitle] = useState("")
+  const [text, setText] = useState("")
   const [message, setMessage] = useState("")
   const create = useMutation({
     mutationFn: api.import,
@@ -19,148 +28,167 @@ function ImportBook({ close }: { close: () => void }) {
       window.location.assign(projectUrl(result.id))
     },
   })
-
-  function hasDraft() {
-    const fields = dialog.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")
-    return !submitted.current && Array.from(fields ?? []).some(field => field.value !== "")
-  }
-
+  const draft = !!(title || text || file)
   function cancel() {
-    if (!create.isPending && (!hasDraft() || window.confirm("Discard this book import?"))) close()
+    if (!create.isPending && (!draft || window.confirm("Discard this book import?"))) close()
   }
-
   useEffect(() => {
     const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  useEffect(() => {
     function beforeUnload(event: BeforeUnloadEvent) {
-      if (hasDraft()) event.preventDefault()
+      if (!submitted.current && draft) event.preventDefault()
     }
     window.addEventListener("beforeunload", beforeUnload)
-    el.showModal()
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload)
-      el.close()
-    }
-  }, [])
+    return () => window.removeEventListener("beforeunload", beforeUnload)
+  }, [draft])
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    if (paste && !String(data.get("text")).trim()) {
-      setMessage("Enter some text to create a chapter.")
-      return
-    }
+    if (create.isPending) return
+    if (paste && (!title.trim() || !text.trim())) return setMessage("Enter a title and manuscript.")
+    if (!paste && !file) return setMessage("Choose an EPUB or a JSON voice plan.")
+    const data = new FormData()
+    data.set("title", title.trim())
+    if (paste) data.set("text", text)
+    else if (file) data.set("file", file)
     setMessage("")
     create.mutate(data)
   }
-
+  function changeMode(value: boolean) {
+    setPaste(value)
+    setMessage("")
+    create.reset()
+  }
   return <dialog aria-labelledby="import-title" ref={dialog} onCancel={e => {
     e.preventDefault()
     cancel()
   }}>
-    <form className="stack" onSubmit={submit}>
+    <form className="stack import" onSubmit={submit}>
       <div className="between">
         <h2 id="import-title">Import book</h2>
-        <button type="button" className="icon" aria-label="Close import" disabled={create.isPending} onClick={cancel}><X /></button>
+        <IconAction label="Close import" disabled={create.isPending} onPress={cancel}><X /></IconAction>
       </div>
       <div className="row">
-        <button aria-pressed={!paste} disabled={create.isPending} type="button" onClick={() => { setPaste(false); setMessage(""); create.reset() }}>
-          <Upload />From file
-        </button>
-        <button aria-pressed={paste} disabled={create.isPending} type="button" onClick={() => { setPaste(true); create.reset() }}>
-          <FileText />Paste text
-        </button>
+        <ToggleButton isSelected={!paste} isDisabled={create.isPending} onPress={() => changeMode(false)}><Upload />From file</ToggleButton>
+        <ToggleButton isSelected={paste} isDisabled={create.isPending} onPress={() => changeMode(true)}><FileText />Paste text</ToggleButton>
       </div>
-      <label>Book title {paste ? "" : "(optional)"}
-        <input name="title" required={paste} maxLength={180} pattern={paste ? ".*\\S.*" : undefined}
-          placeholder={paste ? "Give your project a title" : "Use the title from the book"} />
-      </label>
-      <label hidden={paste}>EPUB or Studio voice plan (.json)
-        <input type="file" name="file" accept=".epub,.json" disabled={paste} required={!paste} />
-      </label>
-      <label hidden={!paste}>Manuscript
-        <textarea rows={8} name="text" disabled={!paste} required={paste} placeholder="One paragraph per line" />
-        <small>Creates a single chapter. Add more chapters from the editor.</small>
-      </label>
+      <TextField label={paste ? "Book title" : "Book title (optional)"} isRequired={paste} maxLength={180}
+        value={title} onChange={setTitle} isDisabled={create.isPending} autoFocus />
+      {paste ? <TextArea label="Manuscript" value={text} onChange={setText} isRequired isDisabled={create.isPending}
+        description="One paragraph per line. You can add more chapters in Script." />
+      : <label className="file-field">EPUB or Studio voice plan (.json)
+        {file && <strong>{file.name}</strong>}
+        <input type="file" accept=".epub,.json" disabled={create.isPending}
+          onChange={e => { setFile(e.target.files?.[0] ?? null); setMessage("") }} />
+      </label>}
       <ErrorNotice error={create.error} />
       {message && <p role="alert" className="notice error">{message}</p>}
-      <button className="primary" disabled={create.isPending}>
-        {create.isPending ? "Importing…" : "Create project"}<ArrowRight />
-      </button>
+      <div className="row end">
+        <Button variant="secondary" fillStyle="outline" isDisabled={create.isPending} onPress={cancel}>Cancel</Button>
+        <Button variant="accent" type="submit" isPending={create.isPending}>Create project</Button>
+      </div>
     </form>
   </dialog>
 }
 
 export function Books({ library, refresh }: { library: Library; refresh: () => void }) {
-  const [show, setShow] = useState(false)
+  const [show, setShow] = useState<"paste" | "file" | File>()
+  const [drag, setDrag] = useState(false)
+  const [dropError, setDropError] = useState("")
   const [search, setSearch] = useState("")
+  const [list, setList] = useState(() => localStorage.libraryLayout === "list")
   const folder = useMutation({ mutationFn: () => api.folder("books") })
   const trash = useMutation({ mutationFn: api.trash, onSuccess: () => refresh() })
   const add = useMutation({
     mutationFn: (key: string) => key === "existing" ? api.legacy() : api.shelf(key),
     onSuccess: result => window.location.assign(projectUrl(result.id)),
   })
+  useEffect(() => {
+    localStorage.libraryLayout = list ? "list" : "grid"
+  }, [list])
   const empty = !library.books.length
   const found = library.books.filter(book => book.title.toLowerCase().includes(search.trim().toLowerCase()))
   const legacy = library.existing && !library.books.some(book => book.id === "existing")
-  const button = <button className="primary" disabled={add.isPending} onClick={() => setShow(true)}><Plus />Import book</button>
-  return <>
+  const button = <Button size="L" variant="accent" isDisabled={add.isPending} onPress={() => setShow("file")}><Plus />Import book</Button>
+  return <div className={"library stack" + (drag ? " drop" : "")}
+    onDragOver={e => { e.preventDefault(); if (!show) setDrag(true) }}
+    onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false) }}
+    onDrop={e => {
+      e.preventDefault()
+      setDrag(false)
+      if (show) return
+      const files = e.dataTransfer.files
+      if (files.length !== 1 || !/\.(epub|json)$/i.test(files[0].name)) {
+        return setDropError("Drop one EPUB or JSON voice plan at a time.")
+      }
+      setDropError("")
+      setShow(files[0])
+    }}>
     <div className="between">
       <h1>Library</h1>
       <div className="row">
-        {!!library.trash.length && <a href={trashUrl} className="btn"><Trash2 />Trash ({library.trash.length})</a>}
+        {!!library.trash.length && <a href={trashUrl} className="textlink row"><Trash2 />Trash ({library.trash.length})</a>}
         {!empty && button}
       </div>
     </div>
     <ErrorNotice error={trash.error} />
-    {empty ? <div className="panel hero">
-      <div className="stack">
-        <div className="label green">Audiobook Studio</div>
+    {dropError && <p className="notice error" role="alert">{dropError}</p>}
+    {empty ? <section className="welcome">
+      <SoundArt />
+      <div>
         <h2>{library.trash.length ? "Your library is empty" : "Create your first audiobook"}</h2>
-        <p>Bring in a book or paste your manuscript, assign voices and build your narration chapter by chapter.</p>
-        <div className="row wrap">{button}<a href={systemUrl} className="btn"><Cpu />Voice setup</a></div>
+        <p>Drop an EPUB or JSON voice plan here, or start with a chapter of text.</p>
+        <div className="row wrap">
+          {button}
+          <Button size="L" staticColor="white" variant="secondary" fillStyle="outline" onPress={() => setShow("paste")}><FileText />Paste text</Button>
+        </div>
       </div>
-    </div> : <>
+    </section> : <>
       <div className="between wrap">
         <h2>Projects <span className="muted">{library.books.length}</span></h2>
-        <label className="search"><Search />
-          <input type="search" placeholder="Search library" aria-label="Search library" value={search} onChange={e => setSearch(e.target.value)} />
-        </label>
+        <div className="row">
+          <SearchField aria-label="Search library" placeholder="Search library" value={search} onChange={setSearch} />
+          <ToggleButton aria-label="Grid view" isQuiet isSelected={!list} onPress={() => setList(false)}><LayoutGrid /></ToggleButton>
+          <ToggleButton aria-label="List view" isQuiet isSelected={list} onPress={() => setList(true)}><List /></ToggleButton>
+        </div>
       </div>
-      <div className="books">
-        {found.map(book => <article className="book panel" key={book.id}>
-          <a className="row" href={projectUrl(book.id)}>
-            <span className="spine"><BookOpen /></span>
+      <div className={list ? "books list" : "books"}>
+        {found.map(book => <article className="book" key={book.id}>
+          <a href={projectUrl(book.id)} aria-label={book.title}>
+            <SoundArt seed={book.title} />
             <div><h3>{book.title}</h3><small>{book.id === "existing" ? "Linked project" : "Local project"} · Revision {book.rev}</small></div>
           </a>
-          <button className="icon trash" aria-label={"Move " + book.title + " to Trash"} title="Move to Trash"
-            disabled={trash.isPending} onClick={() => {
-              if (window.confirm("Move “" + book.title + "” to Trash? You can restore it in Settings. All files will be kept."))
-                trash.mutate(book.id)
-            }}><Trash2 /></button>
+          <IconAction label={"Move " + book.title + " to Trash"} disabled={trash.isPending} onPress={() => {
+            if (window.confirm("Move “" + book.title + "” to Trash? You can restore it in Settings. All files will be kept."))
+              trash.mutate(book.id)
+          }}><Trash2 /></IconAction>
         </article>)}
-        {!found.length && <p>No matching projects.</p>}
       </div>
+      {!found.length && <div className="row">No matching projects. <ActionButton onPress={() => setSearch("")}>Clear search</ActionButton></div>}
     </>}
-    <section className="stack">
+    <section className="stack shelf">
       <div className="between wrap">
         <h2>Available to import</h2>
         <div className="row">
-          {library.explorer && <button onClick={() => folder.mutate()}><FolderOpen />Books folder</button>}
-          <button aria-label="Refresh library" title="Refresh library" onClick={refresh}><RefreshCw /></button>
+          {library.explorer && <ActionButton onPress={() => folder.mutate()}><FolderOpen />Books folder</ActionButton>}
+          <IconAction label="Refresh library" onPress={refresh}><RefreshCw /></IconAction>
         </div>
       </div>
       <ErrorNotice error={add.error || folder.error} />
       {legacy && <div className="between wrap panel">
-        <span className="row"><LibraryBig />Existing voice plan & recordings</span>
-        <button disabled={add.isPending} onClick={() => add.mutate("existing")}>Import existing project</button>
+        <span className="row"><FolderOpen />Existing voice plan & recordings</span>
+        <ActionButton isDisabled={add.isPending} onPress={() => add.mutate("existing")}>Import existing project</ActionButton>
       </div>}
       {library.shelf.map(item => <div className="between wrap panel" key={item.key}>
         <span className="row"><FileText />{item.name} / {item.file}</span>
-        <button disabled={add.isPending} onClick={() => add.mutate(item.key)}>Import</button>
+        <ActionButton isDisabled={add.isPending} onPress={() => add.mutate(item.key)}>Import</ActionButton>
       </div>)}
-      {!library.shelf.length && !legacy && <p>Studio looks for EPUBs and script.json inside each subfolder of <code>books</code>.</p>}
-      <small>Workspace folder · {library.root}</small>
+      {!library.shelf.length && !legacy && <p>Place an EPUB or script.json in a subfolder of <code>{library.root}/books</code> to see it here.</p>}
+      {empty && <div className="row setup-link">Ready to generate speech? <LinkButton href={systemUrl} variant="secondary" fillStyle="outline" size="S">Set up voices</LinkButton></div>}
     </section>
-    {show && <ImportBook close={() => setShow(false)} />}
-  </>
+    {show && <ImportBook initial={show} close={() => setShow(undefined)} />}
+  </div>
 }

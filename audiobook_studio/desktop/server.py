@@ -7,11 +7,9 @@ import threading
 
 import uvicorn
 from fastapi import HTTPException
-from fastapi.staticfiles import StaticFiles
 
 from .. import store
-from ..app import app, Model
-from ..paths import WORKSPACE
+from ..app import app, Model, workspace_ready
 from . import gpu_setup
 
 
@@ -63,7 +61,8 @@ async def announce(server, port):
 async def main():
     os.environ.update(PYTHONUTF8='1', PYTHONNOUSERSITE='1')
     gpu_setup.configure()
-    app.mount('/studio', StaticFiles(directory=WORKSPACE, html=True))
+    if not workspace_ready:
+        raise RuntimeError('Missing desktop UI. Run npm run build --prefix frontend.')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]

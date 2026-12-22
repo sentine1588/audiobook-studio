@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from . import store as s
 from .engine.studio_platform import lock_exclusive, physical_memory, CONSOLE_FLAGS
 from . import soundtrack as sound
-from .paths import EDITOR, SERVICE_ROOT
+from .paths import EDITOR, SERVICE_ROOT, WORKSPACE
 import tempfile
 import logging
 ACTIVE = ('queued', 'running', 'pausing', 'stopping')
@@ -699,8 +699,16 @@ def media(kind: Literal['voice', 'take', 'asset'], ident: str, download: bool=Fa
         raise ValueError('Unrecognized artifact.')
     return FileResponse(path, filename=path.name if download else None, media_type={'.m4b': 'audio/mp4', '.m4a': 'audio/mp4', '.wav': 'audio/wav'}.get(path.suffix.lower()))
 
+# Source checkouts can still run the standalone editor before the first Vite build.
+workspace_ready = all((WORKSPACE / name).is_file() for name in ('index.html', 'editor.html'))
+if workspace_ready:
+    app.mount('/studio', StaticFiles(directory=WORKSPACE, html=True))
+
+
 @app.get('/')
-def home():
+def home(request: Request):
+    if workspace_ready and 'book' in request.query_params:
+        return FileResponse(WORKSPACE / 'editor.html')
     return FileResponse(EDITOR / 'index.html')
 app.mount('/web', StaticFiles(directory=EDITOR))
 if __name__ == '__main__':
