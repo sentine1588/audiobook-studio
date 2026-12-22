@@ -9,7 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="#installation"><strong>Install</strong></a> ·
+  <a href="https://github.com/sentine1588/audiobook-studio/releases"><strong>Releases</strong></a> ·
+  <a href="#installation">Install</a> ·
   <a href="#your-first-chapter">Quick start</a> ·
   <a href="docs/production.md">Production guide</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -35,10 +36,8 @@ Import an EPUB, paste text, or open a speaker-tagged script. Studio generates En
 
 Audiobook Studio runs on **Windows 11 x64**. Editing, playback, and mastering work on the CPU. The installer includes Python and the audio tools.
 
-Builds from `main` are **unsigned test builds**. Look for published installers under [Releases](https://github.com/sentine1588/audiobook-studio/releases).
-
-1. Sign in to GitHub and open the latest successful [Windows build on main](https://github.com/sentine1588/audiobook-studio/actions/workflows/windows.yml?query=branch%3Amain+event%3Apush).
-2. Under **Artifacts**, download **Audiobook-Studio-Windows-x64**. Extract the ZIP and run the `.exe`.
+1. Open [GitHub Releases](https://github.com/sentine1588/audiobook-studio/releases) and read the release notes. Unsigned prereleases are for testing.
+2. Under **Assets**, download the `windows-x64.exe` installer and run it under your Windows account.
 3. Open **Audiobook Studio** from the Start menu.
 
 **Speech generation requires a CUDA-capable NVIDIA GPU.** Choose **Settings → System & GPU → Install runtime & models**. The initial download is several gigabytes. After setup, Qwen3-TTS and Whisper run offline.

@@ -1,5 +1,30 @@
 # Audiobook Studio changelog
 
+## [2.2.0]
+
+[Download Audiobook Studio for Windows 11 x64](https://github.com/sentine1588/audiobook-studio/releases/download/v2.2.0/Audiobook-Studio-2.2.0-windows-x64.exe) · [Quick start](https://github.com/sentine1588/audiobook-studio/blob/v2.2.0/README.md#your-first-chapter) · [Production guide](https://github.com/sentine1588/audiobook-studio/blob/v2.2.0/docs/production.md)
+
+### Changes
+
+- **Import a book** by dropping an EPUB or JSON voice plan onto the library, or paste a chapter of text. Switch between grid and list views to find a project.
+- **Work from one project sidebar** across the new React Spectrum workspace and editor. Select chapters that need attention and monitor generation or assembly without leaving the project.
+- **Review dialogue faster.** Press Ctrl+F to find a clip, filter by speaker or status, and use the arrow keys to step through matching clips. Ctrl+S saves edits and Space plays or pauses the timeline.
+- **Check the export range first.** Mastering puts the selected chapters, audio format, and export button at the top of the panel.
+
+![Music and effects on the chapter timeline](https://raw.githubusercontent.com/sentine1588/audiobook-studio/v2.2.0/docs/editor.png)
+
+### Install
+
+Download `Audiobook-Studio-2.2.0-windows-x64.exe` from **Assets**, run it under your Windows account, then open **Audiobook Studio** from Start. Python and the audio tools are included.
+
+Editing, playback, and mastering work on the CPU. For local speech generation, use a CUDA-capable NVIDIA GPU and choose **Settings → System & GPU → Install runtime & models**. The initial download requires several gigabytes.
+
+### Upgrade
+
+Pause or finish jobs, close Studio, and back up your whole library, including the hidden `.audiobook-studio` folder. Install over the existing copy under the same Windows account. Leave your library and model folders in place.
+
+Coming from Studio 1.2? Follow the [migration guide](https://github.com/sentine1588/audiobook-studio/blob/v2.2.0/docs/runbook.md#migrate-a-studio-12-library) using a copy of your library.
+
 ## [2.1.0]
 
 ### Changes
