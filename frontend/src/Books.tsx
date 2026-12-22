@@ -12,6 +12,38 @@ import { api, type Library } from "./api"
 import { ErrorNotice, projectUrl, systemUrl, trashUrl } from "./common"
 import { IconAction } from "./Shell"
 import { SoundArt } from "./SoundArt"
+import { scriptGenerationPrompt } from "./scriptGuide"
+
+function ScriptGuide() {
+  const prompt = useRef<HTMLTextAreaElement>(null)
+  const [status, setStatus] = useState("")
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(scriptGenerationPrompt)
+      setStatus("Prompt copied.")
+    } catch {
+      prompt.current?.focus()
+      prompt.current?.select()
+      setStatus("Prompt selected. Press Ctrl+C to copy.")
+    }
+  }
+  return <details className="script-guide">
+    <summary>Generate a voice script with ChatGPT</summary>
+    <ol>
+      <li>Open ChatGPT separately and attach a readable EPUB or PDF that you have permission to process.</li>
+      <li>Copy the prompt below and send it with the book. Ask for the complete book, not one chapter.</li>
+      <li>Download Voice_Script.json, return here, and choose that JSON file.</li>
+      <li>Review the script and any uncertain speakers before assigning voices or generating audio.</li>
+    </ol>
+    <p>No extra local AI model or API key is needed. Studio never uploads your manuscript automatically. PDF files go to ChatGPT, not directly into Studio.</p>
+    <label className="script-prompt-label" htmlFor="script-generation-prompt">ChatGPT prompt</label>
+    <textarea id="script-generation-prompt" ref={prompt} readOnly value={scriptGenerationPrompt} rows={8} />
+    <div className="row wrap">
+      <Button type="button" variant="secondary" fillStyle="outline" onPress={copy}>Copy prompt</Button>
+      <small role="status">{status}</small>
+    </div>
+  </details>
+}
 
 function ImportBook({ close, initial }: { close: () => void; initial: "paste" | "file" | File }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -84,6 +116,7 @@ function ImportBook({ close, initial }: { close: () => void; initial: "paste" | 
         <input type="file" accept=".epub,.json" disabled={create.isPending}
           onChange={e => { setFile(e.target.files?.[0] ?? null); setMessage("") }} />
       </label>}
+      {!paste && <ScriptGuide />}
       <ErrorNotice error={create.error} />
       {message && <p role="alert" className="notice error">{message}</p>}
       <div className="row end">

@@ -2,6 +2,8 @@
 
 ## Unreleased (2.3 development)
 
+- Copy a complete-book ChatGPT script-generation prompt from the Library import dialog, then import the returned voice plan. No bundled text model or API integration required.
+
 - In Voice Studio, reuse exact character-role assignments from a selected previous book. Review matches before applying; existing assignments and previous recordings are preserved.
 
 ## [2.2.0]

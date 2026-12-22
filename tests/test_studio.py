@@ -291,6 +291,15 @@ class Cases(unittest.TestCase):
             s.edit(target,1,'reuse_cast',dict(source=source['id'],source_rev=source['rev'],roles=['narrator','iris']))
         self.assertEqual(s.load(target['id'])['cast'],{})
 
+    def test_chatgpt_script_guide_example_matches_importer(self):
+        prompt = (Path(__file__).resolve().parents[1] / 'frontend/src/scriptGuide.ts').read_text(encoding='utf-8')
+        example = prompt.split('exact schema_version 1 format:', 1)[1].strip()
+        example, _ = json.JSONDecoder().raw_decode(example)
+        self.assertEqual(s.validate(example), example)
+        b = s.create(example)
+        self.assertEqual(s.roles(b), ['iris', 'narrator'])
+        self.assertEqual(s.clips(b, 1)[0]['source'], 'Rain began to fall.')
+
     def test_reference_change_and_recovery(self):
         b, _ = imported()
         approve_all(b)

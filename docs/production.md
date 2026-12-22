@@ -12,6 +12,12 @@ Choose **Library → Import book** or drop one EPUB or JSON voice plan onto the 
 | Pasted text | Start each paragraph on a new line. The paste creates one chapter. Use **Add a chapter** in **Script** for the next one. |
 | [Studio voice plan](../examples/Night_Crossing.json) | A v1 JSON plan preserves speaker assignments. To link a Studio 1.2 plan to its recordings, follow the [migration guide](runbook.md#migrate-a-studio-12-library). |
 
+### Generate a full-cast script with ChatGPT (optional)
+
+For automatic speaker identification without downloading another model, open **Library → Import book → Generate a voice script with ChatGPT**. Attach a readable EPUB or PDF you have permission to process in ChatGPT, copy the included prompt, and request the whole book. Download the resulting `Voice_Script.json` and import that JSON here. Follow the report for any unreadable pages or uncertain speakers, and review the assignments before generation.
+
+This is a manual handoff: using the prompt is optional, and Studio does not send books to ChatGPT or require an API key. PDF is not a direct Studio import format. You can still import EPUB or paste text and tag speakers yourself.
+
 In **Script**, check the speaker on each line. EPUB and pasted text start with provisional narrator assignments. Use **Confirm this chapter** after reviewing them.
 
 - **Split** a line where the speaker changes. You can choose different word boundaries for the original and spoken text. To merge lines, they must be adjacent and share a paragraph and role.
