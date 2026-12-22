@@ -232,7 +232,7 @@ class Job(Model):
 class Edit(Model):
     rev: int
     chapter: int
-    op: Literal['edit', 'merge', 'split', 'review', 'cast', 'rule', 'gap', 'pace', 'settings', 'flag', 'append', 'restore']
+    op: Literal['edit', 'merge', 'split', 'review', 'cast', 'reuse_cast', 'rule', 'gap', 'pace', 'settings', 'flag', 'append', 'restore']
     data: dict
 
 class Approve(Model):
@@ -550,6 +550,14 @@ def approve(pid: str, a: Approve):
             raise ValueError('Transcript or duration differs.')
     s.approval(b, a.chapter, a.take, a.mode)
     return True
+
+@app.get('/api/books/{pid}/cast-matches')
+def cast_matches(pid: str, source: str):
+    target = s.load(pid)
+    previous = s.load(source)
+    return dict(source_rev=previous['rev'], target_rev=target['rev'],
+                rows=s.cast_matches(target, previous))
+
 
 @app.post('/api/books/{pid}/edit')
 def edit(pid: str, e: Edit):

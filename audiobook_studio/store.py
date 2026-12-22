@@ -409,6 +409,34 @@ def voices():
         out.append(dict(x, meta=json.loads(x['meta']), available=ok))
     return out
 
+def cast_matches(target, source):
+    """Preview exact role matches from a user-selected book, never replacing cast."""
+    if target['id'] == source['id']:
+        raise ValueError('Choose a different source book.')
+    available = {v['id']: v for v in voices()}
+    counts = {}
+    for chapter in target['chapters'].values():
+        for clip in chapter['clips']:
+            if not silent(clip):
+                role_id = clip['role']
+                counts[role_id] = counts.get(role_id, 0) + 1
+    rows = []
+    for r in roles(target):
+        vid = source['cast'].get(r)
+        ref = available.get(vid)
+        if target['cast'].get(r):
+            state = 'assigned'
+        elif not vid:
+            state = 'unmatched'
+        elif not ref or not ref['available']:
+            state = 'unavailable'
+        else:
+            state = 'match'
+        rows.append(dict(role=r, voice=vid or '', name=ref['name'] if ref else '',
+                         state=state, clips=counts.get(r, 0)))
+    return rows
+
+
 def vhash(b):
     byid = {x['id']: x['hash'] for x in voices() if x['available']}
     return {r: byid.get(v) for r, v in b['cast'].items()}
@@ -690,6 +718,26 @@ def edit(b, n, op, data):
         b['cast'][r] = v
         if r not in b.setdefault('assigned', []):
             b['assigned'].append(r)
+    elif op == 'reuse_cast':
+        source = load(data.get('source', ''))
+        if source['rev'] != data.get('source_rev'):
+            raise ValueError('Source book changed. Preview the cast again.')
+        selected = data.get('roles')
+        if (not isinstance(selected, list) or not selected or
+                any(not isinstance(r, str) for r in selected) or
+                len(set(selected)) != len(selected)):
+            raise ValueError('Select at least one matching role.')
+        matches = {row['role']: row['voice'] for row in cast_matches(b, source)
+                   if row['state'] == 'match'}
+        if not set(selected).issubset(matches):
+            raise ValueError('A selected reference is no longer available or the role is already assigned. Preview again.')
+        # Validate every selected reference before changing any cast entry.
+        for r in selected:
+            voice(matches[r])
+        for r in selected:
+            b['cast'][r] = matches[r]
+            if r not in b.setdefault('assigned', []):
+                b['assigned'].append(r)
     elif op == 'rule':
         a, z = (data['find'].strip(), data['replace'].strip())
         if not a or not z:

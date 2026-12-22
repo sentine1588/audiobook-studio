@@ -20,7 +20,7 @@ In **Script**, check the speaker on each line. EPUB and pasted text start with p
 
 ## Cast the book
 
-**Voice Studio** shares voice references across your library. Each book has its own cast.
+**Voice Studio** shares voice references across your library. Each book has its own cast. To reuse assignments from a previous book, choose **Reuse previous cast**, select a source book, review the exact role matches, and apply the selected references. Existing assignments are kept, unavailable references are skipped, and no audio is generated. Book revisions retain the previous cast.
 
 - **Design a voice** generates three to five readings of the same dialogue. Describe the voice, accent, and delivery, then select takes to play in sequence.
 - **Import reference** takes a clean recording you have permission to use and an exact transcript. Aim for 5–15 seconds. Trim in seconds, leaving the end at zero to use the rest of the file. The trimmed sample can be at most 29 seconds. Studio keeps the original upload.

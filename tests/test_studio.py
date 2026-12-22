@@ -237,6 +237,60 @@ class Cases(unittest.TestCase):
         s.book.save_json(base / 'signature.json', sig)
         self.assertNotEqual(s.status(b, 2)['2'][0]['status'], 'verified')
 
+    def test_reuse_cast_preview_and_apply(self):
+        source, _ = imported()
+        approve_all(source)
+        source = s.load(source['id'])
+        source_snapshot = s.dumps(source)
+        old_takes = s.query('select * from takes')
+        old_approvals = s.query('select * from approvals')
+        new_plan = plan()
+        new_plan['chapters']['2']['clips'][1]['role'] = 'new_character'
+        target = s.create(new_plan, 'Sequel')
+        # A deliberate different assignment must not be replaced.
+        target = s.edit(target, 1, 'cast', dict(role='iris', voice=source['cast']['rowan']))
+        with TestClient(app.app, base_url='http://127.0.0.1:8765', headers={'x-studio': 'local'}) as c:
+            path = '/api/books/' + target['id']
+            preview = c.get(path + '/cast-matches', params={'source': source['id']}).json()
+            self.assertEqual(preview['target_rev'], target['rev'])
+            rows = {r['role']: r for r in preview['rows']}
+            self.assertEqual({k: r['state'] for k,r in rows.items()},
+                             dict(iris='assigned', narrator='match', new_character='unmatched', rowan='match'))
+            self.assertEqual(rows['narrator']['clips'], 3)
+            self.assertEqual(rows['narrator']['voice'], source['cast']['narrator'])
+            def apply(roles, rev=target['rev'], source_rev=source['rev']):
+                return c.post(path + '/edit', json=dict(rev=rev, chapter=1, op='reuse_cast',
+                    data=dict(source=source['id'], source_rev=source_rev, roles=roles)))
+            for roles in ([], ['narrator','iris'], ['narrator','new_character'], ['rowan','rowan']):
+                self.assertFalse(apply(roles).is_success)
+                self.assertEqual(s.load(target['id']),target)
+            self.assertFalse(apply(['narrator'], source_rev=source['rev']-1).is_success)
+            self.assertFalse(apply(['narrator'], rev=target['rev']-1).is_success)
+            result = apply(['narrator'])
+            self.assertTrue(result.is_success, result.text)
+            saved = s.load(target['id'])
+            self.assertEqual(saved['cast'],dict(iris=source['cast']['rowan'], narrator=source['cast']['narrator']))
+            self.assertEqual(set(saved['assigned']), {'iris','narrator'})
+            self.assertEqual(saved['rev'], target['rev']+1)
+            self.assertTrue(c.get('/media/voice/'+saved['cast']['narrator']).is_success)
+            self.assertFalse(apply(['rowan']).is_success)  # stale target revision
+            self.assertEqual(s.edit(saved,1,'restore',dict(rev=target['rev']))['cast'],target['cast'])
+        self.assertEqual(s.dumps(s.load(source['id'])),source_snapshot)
+        self.assertEqual(s.query('select * from takes'),old_takes)
+        self.assertEqual(s.query('select * from approvals'),old_approvals)
+
+    def test_reuse_cast_missing_reference_and_self(self):
+        source, _ = imported()
+        target = s.create(plan(), 'Sequel')
+        with self.assertRaises(ValueError):
+            s.cast_matches(target,target)
+        (s.ROOT / 'voices/iris/reference.wav').unlink()
+        rows = {row['role']:row for row in s.cast_matches(target,source)}
+        self.assertEqual(rows['iris']['state'],'unavailable')
+        with self.assertRaises(ValueError):
+            s.edit(target,1,'reuse_cast',dict(source=source['id'],source_rev=source['rev'],roles=['narrator','iris']))
+        self.assertEqual(s.load(target['id'])['cast'],{})
+
     def test_reference_change_and_recovery(self):
         b, _ = imported()
         approve_all(b)

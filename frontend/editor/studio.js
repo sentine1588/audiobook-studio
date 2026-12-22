@@ -418,7 +418,7 @@ function voices(){
  voiceId=selected?.id
  const v=selected,m=v?.meta
  return title('Voice Studio','Reusable references and per-book cast assignments.',btn('reference','Import reference','Upload')+btn('design','Design a voice','Wand2','primary'))+
- `<div class="stack"><div class="split"><div class="card">${head('Cast',btn('addRole','New role','Plus','small ghost'))}
+ `<div class="stack"><div class="split"><div class="card">${head('Cast',btn('reuseCast','Reuse previous cast','BookOpen','small ghost')+btn('addRole','New role','Plus','small ghost'))}
  <div class="cliplist">${b.roles.map(r=>{const a=b.voices.find(x=>x.id===b.cast[r]);return `<div class="between selectable pad ${r===roleId?'selected':''}" data-do="role:${r}"><span class="row"><i class="pill">${r.slice(0,2).toUpperCase()}</i><span><b>${r}</b><br><small>${esc(a?.name||'Unassigned')}</small></span></span>${badge(a?.available?'Ready':'Missing',a?.available?'teal':'warn')}</div>`}).join('')}</div></div>
  <div class="card pad stack">${v?`<div class="between"><h2>${esc(v.name)} ${m.option||''}</h2>${v.available?`<a class="btn small" href="/api/voices/${v.id}/export">${icon('Download')}Export</a>`:badge('Unavailable','warn')}</div>
  <canvas class="wave" data-voice="${v.id}"></canvas>${v.available?player('voice',v.id):''}
@@ -527,6 +527,19 @@ async function exportMix(preview){
  const data=rememberMix(),nums=preview?[+data.previewChapter]:chapters().filter(n=>data.range==='all'||selection.has(n))
  delete data.previewChapter;delete data.range
  await queue(preview?'preview':'master',{...data,chapters:nums})
+}
+async function previewCast(source){
+ const target=pageContext
+ const result=await api(bookUrl()+'/cast-matches?source='+encodeURIComponent(source))
+ if(target!==pageContext||target.rev!==result.target_rev)throw Error('Refresh this book before previewing the cast.')
+ const eligible=result.rows.filter(x=>x.state==='match')
+ const states={assigned:'Already assigned',unmatched:'No matching role',unavailable:'Reference unavailable'}
+ const rows=result.rows.map(x=>`<div class="between pad"><div><b>${esc(x.role)}</b><br><small>${x.clips} speaking clips · ${esc(x.name||'No reference')}</small></div>${x.state==='match'?`<label class="check"><input name="roles" type="checkbox" value="${esc(x.role)}" checked aria-label="Reuse ${esc(x.role)}">Reuse</label>`:badge(states[x.state],'muted')}</div>`).join('')
+ modal('Review matching voices',`<form id="applyCast" class="stack"><input type="hidden" name="source" value="${esc(source)}"><input type="hidden" name="source_rev" value="${result.source_rev}"><p>${eligible.length} exact matches. Select the references to reuse. No existing selections or audio will be overwritten.</p><div class="cliplist">${rows}</div>${eligible.length?sub('Apply selected matches'):''}</form>`)
+}
+async function applyCast(source,sourceRev,roles){
+ if(!roles.length)throw Error('Select at least one matching role.')
+ await edit('reuse_cast',{source,source_rev:sourceRev,roles},roles.length+' voice assignments reused')
 }
 function recordingForm(trim){
  const v=trim?b.voices.find(x=>x.id===voiceId):null
@@ -665,6 +678,10 @@ async function action(a){
  case 'resetGaps':await edit('pace',{values:lib.defaults});break
  case 'role':roleId=v;voiceId=null;await go('voices',false);break
  case 'voice':voiceId=v;await go('voices');break
+ case 'reuseCast':{
+   const others=(await api('/api/library')).books.filter(x=>x.id!==b.id)
+   modal('Reuse a previous cast',others.length?`<form id="chooseCast" class="stack"><p>Choose a book that shares characters. Only exact role IDs with usable references can match; existing assignments are kept.</p>${sel('source','Source book',others.map(x=>[x.id,x.title]))}${sub('Preview matches','ArrowRight')}</form>`:'<p>Import another book and assign its voices first.</p>')
+   break}
  case 'assign':if(confirm('Use this recording for '+roleId+'? A changed reference requires new speech for this role.'))await edit('cast',{role:roleId,voice:voiceId},'Voice assigned');break
  case 'addRole':modal('New cast role',`<form id="newrole" class="stack">${fld('role','Role ID • lowercase, underscores','',true)}${sub('Add role')}</form>`);break
  case 'trim':case 'reference':recordingForm(k==='trim');break
@@ -690,6 +707,8 @@ document.addEventListener('submit',async e=>{
  try{
  switch(f.id){
  case 'import':{if(!d.file?.size)fd.delete('file');const data=await api('/api/import',fd);$('#modal').close();await refresh();await openBook(data.id);break}
+ case 'chooseCast':await previewCast(d.source);break
+ case 'applyCast':await applyCast(d.source,+d.source_rev,fd.getAll('roles'));break
  case 'reference':voiceId=await api('/api/voice',fd);$('#modal').close();await refresh();await go('voices');break
  case 'upload':await api(bookUrl()+'/upload/'+f.dataset.kind,fd);$('#modal').close();await refresh();await go(view,false);break
  case 'mix':await exportMix(false);break

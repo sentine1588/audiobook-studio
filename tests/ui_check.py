@@ -75,6 +75,30 @@ def browser(base):
         page.locator('#sxRender audio').wait_for(state='attached', timeout=45000)
         for v in ('voices', 'generate', 'script', 'review', 'pace', 'settings', 'overview'):
             click('nav:' + v)
+        # Use the production Voice Studio controls to move only selected
+        # references to a new project, then verify persistence after reload.
+        import json
+        from tests.fixtures import plan
+        imported = page.request.post(base + '/api/import', headers={'x-studio':'local'},
+                                     multipart={'file': {'name':'sequel.json','mimeType':'application/json',
+                                                         'buffer':json.dumps(plan()).encode()},
+                                                'title':'Sequel'})
+        assert imported.ok, imported.text()
+        sequel = imported.json()['id']
+        click('nav:library')
+        click('open:' + sequel)
+        click('nav:voices')
+        click('reuseCast')
+        page.locator('#chooseCast select').select_option('existing')
+        page.locator('#chooseCast button[type=submit]').click()
+        page.locator('#applyCast').wait_for()
+        page.locator('#applyCast input[value="iris"]').uncheck()
+        page.locator('#applyCast button[type=submit]').click()
+        page.get_by_text('2 voice assignments reused', exact=True).wait_for()
+        page.reload()
+        click('nav:voices')
+        data = page.request.get(base + '/api/books/' + sequel).json()
+        assert set(data['cast']) == {'narrator','rowan'}, data['cast']
         assert not errors, errors
         br.close()
         print('Browser workflow passed')

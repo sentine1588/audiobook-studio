@@ -1,5 +1,9 @@
 # Audiobook Studio changelog
 
+## Unreleased (2.3 development)
+
+- In Voice Studio, reuse exact character-role assignments from a selected previous book. Review matches before applying; existing assignments and previous recordings are preserved.
+
 ## [2.2.0]
 
 [Download Audiobook Studio for Windows 11 x64](https://github.com/sentine1588/audiobook-studio/releases/download/v2.2.0/Audiobook-Studio-2.2.0-windows-x64.exe) · [Quick start](https://github.com/sentine1588/audiobook-studio/blob/v2.2.0/README.md#your-first-chapter) · [Production guide](https://github.com/sentine1588/audiobook-studio/blob/v2.2.0/docs/production.md)
