@@ -126,20 +126,34 @@ function navigation(){
  <div class="row"><span id="queue"></span>${ib('theme',document.documentElement.classList.contains('light')?'Moon':'Sun','Switch appearance')}${view==='library'?btn('import','New project','Plus','primary'):ib('folder','FolderOpen','Project folders')}</div>`
  telemetry()
 }
+// Compare our last template, not browser-normalized HTML. Only use for
+// containers whose structure is owned by the editor, never editable fields.
+const lastMarkup=new WeakMap()
+function setMarkup(node,html){
+ if(lastMarkup.get(node)===html)return
+ node.innerHTML=html
+ lastMarkup.set(node,html)
+}
+function setText(node,text){
+ if(node.textContent!==text)node.textContent=text
+}
+let shellState
 function telemetry(){
  if(window.renderEditorShell){
    if(!b){location.replace('/studio/');return}
-   window.renderEditorShell({
+   const state={
      title:b.title,view,light:document.documentElement.classList.contains('light'),
-     active:jobs.filter(live).length,error:sys?.queue_error,
-     run:name=>action(name).catch(fail)
-   })
+     active:jobs.filter(live).length,error:sys?.queue_error
+   }
+   if(shellState&&Object.keys(state).every(k=>state[k]===shellState[k]))return
+   shellState=state
+   window.renderEditorShell({...state,run:name=>action(name).catch(fail)})
    return
  }
  if(!$('#device'))return
- $('#device').innerHTML=`<div class="row"><span class="dot teal"></span><b>Local studio</b></div>${sys?`<small>${esc(sys.gpu?sys.gpu.name.replace('NVIDIA GeForce ','')+' • '+sys.gpu.usage+'%':'GPU data unavailable')}</small>${sys.gpu?bar(sys.gpu.used*100/sys.gpu.total)+`<small>${(sys.gpu.used/1024).toFixed(1)} / ${Math.round(sys.gpu.total/1024)} GB VRAM</small>`:''}<small>${size(sys.free)} free on disk</small>`:''}`
+ setMarkup($('#device'),`<div class="row"><span class="dot teal"></span><b>Local studio</b></div>${sys?`<small>${esc(sys.gpu?sys.gpu.name.replace('NVIDIA GeForce ','')+' • '+sys.gpu.usage+'%':'GPU data unavailable')}</small>${sys.gpu?bar(sys.gpu.used*100/sys.gpu.total)+`<small>${(sys.gpu.used/1024).toFixed(1)} / ${Math.round(sys.gpu.total/1024)} GB VRAM</small>`:''}<small>${size(sys.free)} free on disk</small>`:''}`)
  const q=jobs.filter(live)
- $('#queue').innerHTML=sys?.queue_error?badge(sys.queue_error,'warn'):b?btn('nav:generate',q.length?`${q.length} active / queued`:'Job queue','ListMusic','ghost small'):''
+ setMarkup($('#queue'),sys?.queue_error?badge(sys.queue_error,'warn'):b?btn('nav:generate',q.length?`${q.length} active / queued`:'Job queue','ListMusic','ghost small'):'')
 }
 async function openBook(id,to='overview',chapter=null,selected=null){
  const book=await api('/api/books/'+id)
@@ -235,15 +249,24 @@ function rememberLocation(){
  url.searchParams.set('view',view)
  url.searchParams.set('chapter',ch)
  url.searchParams.set('selected',chapters().filter(n=>selection.has(n)).join(','))
- history.replaceState(null,'',url)
+ if(url.href!==location.href)history.replaceState(null,'',url)
 }
 function renderChapters(){
  rememberLocation()
- let xs=visible()
- $('#chapterRows').innerHTML=xs.map(x=>`<tr><td><input type="checkbox" data-select="${x.n}" aria-label="Chapter ${x.n}" ${selection.has(x.n)?'checked':''}></td><td>${btn('chapter:'+x.n,'Chapter '+pad(x.n),'','link')}${x.name?`<div class="muted limit clip">${esc(x.name)}</div>`:''}</td><td>${labelState(stateOf(x))}</td><td class="mono">${x.done} <span class="quiet">/ ${x.total}</span></td><td>${bar(x.done*100/x.total)}</td><td class="right"><div class="row" style="justify-content:end">${ib('script:'+x.n,'FileText','Edit script')}${ib('chapter:'+x.n,'Headphones','Review audio')}</div></td></tr>`).join('')||'<tr><td colspan="6">No matching chapters.</td></tr>'
- $('#selected').textContent=selection.size+' selected'
+ const xs=visible(),body=$('#chapterRows')
+ // Keep the controls mounted as counts change. Only the chapter list or
+ // status filter can change the row structure.
+ setMarkup(body,xs.map(x=>`<tr><td><input type="checkbox" data-select="${x.n}" aria-label="Chapter ${x.n}"></td><td>${btn('chapter:'+x.n,'Chapter '+pad(x.n),'','link')}${x.name?`<div class="muted limit clip">${esc(x.name)}</div>`:''}</td><td></td><td class="mono"><span></span> <span class="quiet">/ ${x.total}</span></td><td>${bar(0)}</td><td class="right"><div class="row" style="justify-content:end">${ib('script:'+x.n,'FileText','Edit script')}${ib('chapter:'+x.n,'Headphones','Review audio')}</div></td></tr>`).join('')||'<tr><td colspan="6">No matching chapters.</td></tr>')
+ xs.forEach((x,i)=>{
+   const cells=body.rows[i].cells
+   cells[0].firstElementChild.checked=selection.has(x.n)
+   setMarkup(cells[2],labelState(stateOf(x)))
+   setText(cells[3].firstElementChild,String(x.done))
+   cells[4].querySelector('.bar span').style.width=Math.min(100,x.done*100/x.total)+'%'
+ })
+ setText($('#selected'),selection.size+' selected')
  $('#all').checked=!!xs.length&&xs.every(x=>selection.has(x.n));$('#all').indeterminate=!$('#all').checked&&xs.some(x=>selection.has(x.n))
- if($('#runtime'))$('#runtime').textContent=estimate()
+ if($('#runtime'))setText($('#runtime'),estimate())
 }
 function estimate(){
  let c=counts(b.chapters.filter(x=>selection.has(x.n))),j=jobs.find(x=>x.p===b.id&&x.kind==='render'&&x.stats.accepted&&x.stats.elapsed)
@@ -257,26 +280,64 @@ function generate(){
 function jobControls(j){
  return `<div class="actions">${['running','queued'].includes(j.state)?ib('pause:'+j.id,'Pause','Pause after current unit'):''}${['paused','failed','interrupted','cancelled','review'].includes(j.state)?btn('resume:'+j.id,'Resume','Play','small'):''}${['paused','running','pausing','queued'].includes(j.state)?ib('cancel:'+j.id,'Square','Cancel after current unit'):''}${ib('log:'+j.id,'Terminal','Job log')}</div>`
 }
+let jobUpdate=0
 async function updateJobs(){
- if(view!=='generate'||!$('#history'))return
+ const box=$('#jobbox')
+ if(view!=='generate'||!box)return
+ const request=++jobUpdate
+ const current=()=>box.isConnected&&request===jobUpdate
  const list=jobs.filter(j=>j.p===b.id),j=list.find(live)||list.find(x=>x.id===currentJob)||list[0]
- $('#history').innerHTML=list.map(x=>`<div class="job"><div class="between wrap"><div class="row"><span class="mono quiet">#${x.id}</span><b>${esc(x.kind)}</b>${badge(x.state,x.state==='failed'?'danger':x.state==='complete'?'teal':'blue')}<small>${stamp(x.created)}</small></div>${jobControls(x)}</div></div>`).join('')||empty('ListMusic','No jobs yet','Choose one or more chapters to begin.')
- if(!j){$('#jobbox').innerHTML='';return}
- let a=j.stats,e=a.elapsed||0,rate=e&&a.accepted?a.accepted*60/e:0
- $('#jobbox').innerHTML=`<div class="card pad stack"><div class="between wrap"><div class="row">${icon(live(j)?'Loader2':'Activity',live(j)?'spin':'')}<h2>${esc(j.kind)} · #${j.id}</h2>${badge(j.state,j.state==='failed'?'danger':'teal')}</div>${jobControls(j)}</div>
- <div class="between"><b>${live(j)?esc(a.phase||'Waiting'):esc(j.state)} ${a.chapter?' • Chapter '+a.chapter:''} ${a.batch?' • Batch of '+a.batch:''}</b><small>${clock(e)} elapsed</small></div>
- ${a.total?bar((a.done||0)*100/a.total)+`<div class="between"><span>${a.done||0} / ${a.total} processed</span><small>${rate?rate.toFixed(1)+' accepted/min'+(live(j)?' • ETA '+clock((a.total-(a.done||0))*60/rate):''):'Throughput unavailable'}</small></div>`:''}
- ${j.kind==='render'?`<p class="hint">${a.accepted||0} accepted · ${a.rejected||0} rejected attempts · ${a.retries||0} retries · ${a.failed||0} unresolved · ${(a.qwen_seconds||0).toFixed(1)}s Qwen · ${(a.verification_seconds||0).toFixed(1)}s Whisper</p>`:''}
- ${j.error?`<p class="danger">${esc(j.error)}</p>`:''}
- ${live(j)?'<small>Pause and stop take effect between work units. A running encode may finish first.</small>':''}<pre id="tail"></pre></div>`
+ setMarkup($('#history'),list.map(x=>`<div class="job"><div class="between wrap"><div class="row"><span class="mono quiet">#${x.id}</span><b>${esc(x.kind)}</b>${badge(x.state,x.state==='failed'?'danger':x.state==='complete'?'teal':'blue')}<small>${stamp(x.created)}</small></div>${jobControls(x)}</div></div>`).join('')||empty('ListMusic','No jobs yet','Choose one or more chapters to begin.'))
+ if(!j){box.replaceChildren();delete box.dataset.job;return}
+ // A log request can take several frames. Keep the previous log and its
+ // scroll position visible right up to the moment new output arrives.
+ if(box.dataset.job!==String(j.id)){
+   box.dataset.job=j.id
+   box.innerHTML=`<div class="card pad stack">
+     <div id="jobHeader" class="between wrap"></div>
+     <div class="between"><b id="jobPhase"></b><small id="jobElapsed"></small></div>
+     ${bar(0)}
+     <div id="jobProgress" class="between"><span></span><small></small></div>
+     <p id="jobStats" class="hint" hidden></p>
+     <p id="jobError" class="danger" hidden></p>
+     <small id="jobNotice">Pause and stop take effect between work units. A running encode may finish first.</small>
+     <pre id="tail" hidden></pre></div>`
+ }
+ const a=j.stats,e=a.elapsed||0,rate=e&&a.accepted?a.accepted*60/e:0
+ setMarkup($('#jobHeader'),`<div class="row">${icon(live(j)?'Loader2':'Activity',live(j)?'spin':'')}<h2>${esc(j.kind)} · #${j.id}</h2>${badge(j.state,j.state==='failed'?'danger':'teal')}</div>${jobControls(j)}`)
+ setText($('#jobPhase'),(live(j)?a.phase||'Waiting':j.state)+(a.chapter?' • Chapter '+a.chapter:'')+(a.batch?' • Batch of '+a.batch:''))
+ setText($('#jobElapsed'),clock(e)+' elapsed')
+ const meter=box.querySelector('.bar'),progress=$('#jobProgress')
+ meter.hidden=progress.hidden=!a.total
+ if(a.total){
+   meter.firstElementChild.style.width=Math.min(100,(a.done||0)*100/a.total)+'%'
+   setText(progress.querySelector('span'),`${a.done||0} / ${a.total} processed`)
+   setText(progress.querySelector('small'),rate?rate.toFixed(1)+' accepted/min'+(live(j)?' • ETA '+clock((a.total-(a.done||0))*60/rate):''):'Throughput unavailable')
+ }
+ $('#jobStats').hidden=j.kind!=='render'
+ if(j.kind==='render')setText($('#jobStats'),`${a.accepted||0} accepted · ${a.rejected||0} rejected attempts · ${a.retries||0} retries · ${a.failed||0} unresolved · ${(a.qwen_seconds||0).toFixed(1)}s Qwen · ${(a.verification_seconds||0).toFixed(1)}s Whisper`)
+ setText($('#jobError'),j.error||'')
+ $('#jobError').hidden=!j.error
+ $('#jobNotice').hidden=!live(j)
  if(live(j)&&j.kind==='render'&&a.chapter&&a.accepted){
    const snapshot=await api(bookUrl()+'/chapters/'+a.chapter)
+   if(!current())return
    const found=b.chapters.find(c=>c.n===a.chapter)
-   if(found&&view==='generate'){found.done=snapshot.filter(x=>x.take).length;found.bad=snapshot.filter(x=>x.status==='review'||x.replacement_failed||x.flag).length;renderChapters()}
+   if(found){
+     found.done=snapshot.filter(x=>x.take).length
+     found.bad=snapshot.filter(x=>x.status==='review'||x.replacement_failed||x.flag).length
+     renderChapters()
+   }
  }
- const txt=await api('/api/jobs/'+j.id+'/log');if($('#tail')){$('#tail').textContent=txt.slice(-1800);$('#tail').hidden=!txt;$('#tail').scrollTop=99999}
+ const txt=(await api('/api/jobs/'+j.id+'/log')).slice(-1800)
+ if(!current())return
+ const tail=$('#tail')
+ if(tail.textContent===txt)return
+ const follow=tail.hidden||tail.scrollTop+tail.clientHeight>=tail.scrollHeight-2
+ tail.textContent=txt
+ tail.hidden=!txt
+ if(follow)tail.scrollTop=tail.scrollHeight
 }
-
 
 function picker(){
  const index=chapters().indexOf(ch)
