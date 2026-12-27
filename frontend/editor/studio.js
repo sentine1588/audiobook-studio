@@ -700,7 +700,15 @@ async function action(a){
  case 'assign':if(confirm('Use this recording for '+roleId+'? A changed reference requires new speech for this role.'))await edit('cast',{role:roleId,voice:voiceId},'Voice assigned');break
  case 'addRole':modal('New cast role',`<form id="newrole" class="stack">${fld('role','Role ID • lowercase, underscores','',true)}${sub('Add role')}</form>`);break
  case 'trim':case 'reference':recordingForm(k==='trim');break
- case 'clone':case 'design':modal(k==='clone'?'Test this clone':'VoiceDesign auditions',`<form id="${k}" class="stack">${k==='design'?fld('name','Voice name',roleId,true)+area('prompt','Voice, accent and delivery direction','',4)+sel('count','Same dialogue, independent seeds',[[3,'A / B / C'],[4,'4 takes'],[5,'5 takes']]):''}${area('text','Test dialogue','The rain had stopped. Beyond the harbor, a single light was moving slowly across the water.',4)}${sub('Generate auditions','MicVocal')}</form>`);break
+ case 'clone':case 'design':{
+   const line=b.auditionLines[roleId]?.[0]
+   const text=line?.text??'The rain had stopped. Beyond the harbor, a single light was moving slowly across the water.'
+   const design=k==='design'
+   const fields=design?fld('name','Voice name',roleId,true)+area('prompt','Voice, accent and delivery direction','',4)+
+     sel('count','Same dialogue, independent seeds',[[3,'A / B / C'],[4,'4 takes'],[5,'5 takes']]):''
+   modal(design?'VoiceDesign auditions':'Test this clone',`<form id="${k}" class="stack">${fields}
+     ${area('text','Test dialogue',text,4)}${sub('Generate auditions','MicVocal')}</form>`)
+   break}
  case 'cover':case 'cues':case 'music':fileDialog(k);break
  case 'preview':await exportMix(true);break
  case 'restore':if(confirm('Restore this book revision? The current revision will be saved.')){await edit('restore',{rev:+v});selection=new Set(chapters());selectChapter(chapters()[0])}break

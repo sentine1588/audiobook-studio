@@ -22,7 +22,7 @@ In **Script**, check the speaker on each line. EPUB and pasted text start with p
 
 **Voice Studio** shares voice references across your library. Each book has its own cast.
 
-- **Design a voice** generates three to five readings of the same dialogue. Describe the voice, accent, and delivery, then select takes to play in sequence.
+- **Design voice** fills **Audition text** with a line spoken by the selected character. Use **Try another** to cycle through up to five lines, or edit the text without changing the script. **Use script** restores the suggested line. Characters without dialogue get sample text. Describe the voice, accent, and delivery, then generate three to five readings to compare.
 - **Import reference** takes a clean recording you have permission to use and an exact transcript. Aim for 5–15 seconds. Trim in seconds, leaving the end at zero to use the rest of the file. The trimmed sample can be at most 29 seconds. Studio keeps the original upload.
 
 Use **Test clone** to hear a new sentence before assigning a voice. Listen for likeness, accent, and pronunciation. Changing a role’s reference requires new takes for that role. To transfer a voice, export its ZIP and import the extracted WAV and transcript on the other machine.
