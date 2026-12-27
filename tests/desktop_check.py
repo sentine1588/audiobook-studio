@@ -128,6 +128,55 @@ def check_casting(page, root, book):
     assert page.request.get(book).json()['cast']['rowan']
 
 
+def check_generation_refresh(page, book):
+    """Slow log reads must not collapse the page or replace focused controls."""
+    jobs = '**/api/jobs'
+    log = '**/api/jobs/555/log'
+    output = '\n'.join(f'Log entry {i}' for i in range(70))
+    stats = dict(chapter=1, total=5, done=1, accepted=1, elapsed=12, phase='Generating')
+    job = dict(id=555, kind='render', p=book.rsplit('/', 1)[1], state='running',
+               created=1234567890, opts=dict(chapters=[1]), stats=stats)
+    pending = []
+
+    def serve_log(route):
+        if stats['done'] == 1:
+            route.fulfill(json=output)
+        else:
+            pending.append(route)
+
+    page.route(jobs, lambda route: route.fulfill(json=[job]))
+    page.route(log, serve_log)
+    page.get_by_role('button', name='Generation', exact=True).click()
+    tail = page.locator('#tail')
+    tail.filter(has_text='Log entry 69').wait_for()
+    tail.evaluate('el => el.scrollTop = 0')
+    checkbox = page.locator('[data-select="1"]')
+    checkbox.focus()
+    height = tail.evaluate('el => el.clientHeight')
+    history_row = page.locator('#history .job').first.element_handle()
+    pause = page.locator('#jobbox [data-do="pause:555"]').element_handle()
+    stats.update(done=2, accepted=2, elapsed=16)
+    page.get_by_text('2 / 5 processed', exact=True).wait_for()
+    # Hold the response until the next frame would have displayed an empty log.
+    for _ in range(100):
+        if pending:
+            break
+        page.wait_for_timeout(100)
+    assert pending
+    try:
+        assert tail.evaluate('el => el.clientHeight') == height and height > 100
+        assert tail.text_content() == output
+        assert checkbox.evaluate('el => document.activeElement === el')
+        assert history_row.evaluate('el => el.isConnected')
+        assert pause.evaluate('el => el.isConnected')
+    finally:
+        pending[0].fulfill(json=output + '\nNext batch')
+        page.unroute(log, serve_log)
+        page.unroute(jobs)
+    tail.filter(has_text='Next batch').wait_for()
+    assert tail.evaluate('el => el.scrollTop') == 0
+
+
 def main(bundle):
     with tempfile.TemporaryDirectory(prefix='Studio é ') as path, sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -225,8 +274,10 @@ def main(bundle):
             page.get_by_text('· 1 selected', exact=True).wait_for()
             page.get_by_role('link', name='Edit chapter 1', exact=True).click()
             assert text.input_value() == 'The fog lifted above the inlet.'
-            page.keyboard.press('Control+f')
+            # The React clip browser mounts separately from the native text field.
             search = page.get_by_role('searchbox', name='Search clips')
+            search.wait_for()
+            page.keyboard.press('Control+f')
             assert search.evaluate('el => document.activeElement === el')
             search.fill('Are we there')
             page.get_by_role('checkbox', name='Select visible (1)').press('Space')
@@ -254,6 +305,7 @@ def main(bundle):
             page.get_by_role('button', name='Next chapter', exact=True).click()
             page.locator('#edit textarea').filter(has_text='Beyond the shore, the light returned.').wait_for()
             check_casting(page, root, book)
+            check_generation_refresh(page, book)
             for name, field, value in [('Book settings', '#settings input[name=title]', 'Unsaved'),
                                        ('Pacing', '#pace input', '1234')]:
                 page.get_by_role('button', name=name, exact=True).click()

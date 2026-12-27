@@ -3,6 +3,18 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const base=process.argv[2], elements={}, listeners={}
 const el=(id)=>elements[id]??=({id,innerHTML:'',dataset:{},style:{},classList:{contains(){return false},remove(){},toggle(){}},value:id==='#scope'?'All chapters':'',closest(){},remove(){},close(){},pause(){},scrollIntoView(){},getContext(){return {fillRect(){},fillText(){}}}})
+// The two-chapter fixture updates individual cells and progress controls
+// without serializing them back into the parent template.
+el('#chapterRows').rows=[1,2].map(n=>({cells:[
+ {firstElementChild:el('select-'+n)}, {}, el('state-'+n),
+ {firstElementChild:el('count-'+n)}, {querySelector:q=>el('progress-'+n+q)}
+]}))
+Object.assign(el('#jobbox'),{
+ isConnected:true, replaceChildren(){this.innerHTML=''},
+ querySelector:q=>el('#jobbox '+q)
+})
+el('#jobbox .bar').firstElementChild=el('#jobbox .bar span')
+el('#jobProgress').querySelector=q=>el('#jobProgress '+q)
 const c=vm.createContext({console,URL,FormData,confirm:()=>true,localStorage:{},fetch:(p,o)=>fetch(base+p,o),setTimeout:()=>1,setInterval:()=>1,clearTimeout(){},window:{scrollTo(){},addEventListener(){}},document:{documentElement:el('html'),addEventListener:(ev,fn)=>listeners[ev]=fn,querySelector:q=>q==='#mix'?null:q==='#track'&&!el('#page').innerHTML.includes('id="track"')?null:el(q),querySelectorAll:()=>[]}})
 const run=x=>vm.runInContext(x,c)
 run(fs.readFileSync('frontend/editor/icons.js','utf8'))
@@ -29,7 +41,8 @@ async function test(){
  }
  await wait()
  await run("action('nav:overview')")
- assert.match(el('#chapterRows').innerHTML,/Needs review/)
+ assert.match(el('state-1').innerHTML,/Needs review/)
+ assert.match(el('state-2').innerHTML,/Needs review/)
  await run("action('chapter:1')")
  await run("selectClip('002-01')")
  assert.match(el('#takes').innerHTML,/transcript mismatch/)
