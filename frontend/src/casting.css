@@ -1,0 +1,116 @@
+#page:has(#casting) { padding: 0; max-width: none }
+.casting {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(420px, 39%, 615px);
+  height: calc(100dvh - var(--bar-height)); color: var(--ink); background: var(--bg);
+  font: 14px/1.45 Inter, "Segoe UI", sans-serif;
+}
+.casting button, .casting summary { cursor: pointer }
+.casting button:disabled { cursor: default }
+.casting h1, .casting h2 { margin: 0; line-height: 1.25; letter-spacing: -.4px; overflow-wrap: anywhere }
+.casting h1 { font-size: 22px }
+.casting h2 { font-size: 18px }
+.casting small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+.casting .lucide { stroke: currentColor; fill: none }
+.cast-room, .cast-editor { overflow: auto; min-width: 0; scrollbar-width: thin }
+.cast-room { padding: 0 clamp(16px, 2vw, 36px) 24px; scroll-padding-top: 215px }
+.cast-tools { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 18px }
+.cast-row { display: flex; align-items: center; gap: 9px; min-width: 0 }
+.cast-grow { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.cast-head { gap: 13px; min-height: 88px; padding-block: 14px; border-bottom: 1px solid var(--line) }
+.cast-head h1 { margin-bottom: 4px }
+.cast-head small, .cast-meter small { font-size: 13px }
+.cast-book {
+  flex: none; display: grid; place-items: center; width: 39px; height: 50px; font-weight: 700;
+  color: #b9daff; background: linear-gradient(140deg,#315883,#1d2b3f); border-radius: 3px; border-left: 3px solid #a2caff;
+}
+.cast-meter { padding: 14px 0 10px; flex-wrap: wrap; gap: 6px }
+.cast-meter > :last-child { width: clamp(82px,10vw,184px); min-width: 0 }
+.cast-find { flex-wrap: wrap; justify-content: space-between }
+.cast-find > :first-child { flex: 1 1 180px; min-width: 0; max-width: 520px }
+.cast-find > :last-child { gap: 4px }
+.cast-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(132px,1fr)); gap: 12px }
+.cast-card {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: start; gap: 0;
+  border: 1px solid var(--line); background: var(--panel); border-radius: 9px; overflow: hidden;
+  padding: 0; color: var(--ink); text-align: left; white-space: normal; font-size: 14px;
+}
+.cast-card:hover { border-color: var(--muted); background: var(--raised) }
+.cast-card[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--tint) }
+.cast-art {
+  aspect-ratio: 1.9; width: 100%; display: grid; place-items: center; position: relative;
+  background: linear-gradient(120deg,color-mix(in srgb,var(--speaker) 9%,var(--side)),var(--side));
+}
+.cast-card b { padding: 10px 11px 11px; letter-spacing: -.28px; line-height: 1.3; overflow-wrap: anywhere }
+.cast-avatar {
+  flex: none; border-radius: 50%; width: clamp(44px,3.7vw,58px); aspect-ratio: 1;
+  display: grid; place-items: center; background: color-mix(in srgb,var(--speaker) 18%,#202329);
+  color: color-mix(in srgb,var(--speaker) 58%,white); font-size: 17px; font-weight: 700;
+  border: 1px solid color-mix(in srgb,var(--speaker) 45%,#202329);
+}
+.cast-art .lucide { position: absolute; top: 8px; right: 8px; background: #183d30; color: #88ebba; border-radius: 50%; padding: 3px; stroke-width: 3 }
+.cast-editor { background: var(--panel); border-left: 2px solid var(--inset); --pad: 20px }
+.cast-editor .cast-head { padding-inline: var(--pad) }
+.cast-editor .cast-avatar { width: 48px }
+.cast-form { padding: 14px var(--pad) 16px; display: flex; flex-direction: column; gap: 10px }
+.cast-modes > button, .cast-assign > button { flex: 1 }
+.cast-form > button { width: 100% }
+.cast-form input:not([type=file]) { width: 100% }
+.cast-presets, .cast-details .cast-row { flex-wrap: wrap }
+.cast-text {
+  background: var(--side); border: 1px solid color-mix(in srgb,var(--muted) 32%,var(--side));
+  border-radius: 7px; padding: 8px 10px 4px; display: flex; flex-wrap: wrap; justify-content: space-between;
+}
+.cast-text:focus-within { outline: 2px solid var(--accent) }
+.cast-text textarea {
+  background: transparent; border: none; outline: none; box-shadow: none; font: inherit;
+  padding: 0; width: 100%; min-height: 63px; height: 63px; resize: vertical; color: inherit;
+}
+.cast-text small { font-size: 11px; line-height: 22px }
+.cast-params { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px }
+.cast-params > div { width: 100%; min-width: 0 }
+.casting .cast-drop {
+  display: grid; justify-items: center; gap: 6px; background: var(--side); padding: 20px 8px;
+  border: 1px dashed var(--muted); white-space: normal; overflow-wrap: anywhere;
+}
+.cast-drop:hover { border-color: var(--accent); background: var(--tint) }
+.casting audio[controls] { width: 100%; height: 34px; min-width: 0 }
+.cast-track-head, .cast-track { border-block: 1px solid var(--line); padding: 5px var(--pad); gap: 4px }
+.cast-track { display: grid; grid-template-columns: auto 1fr auto; padding: 0 10px; align-items: center; border-top: 0 }
+.cast-track[data-selected=true] { background: var(--tint); box-shadow: inset 3px 0 var(--accent) }
+.cast-track .cast-star { fill: #efa938; color: #efa938 }
+.cast-select {
+  display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 6px; background: none;
+  min-width: 0; font: inherit; border: 0; padding: 6px; text-align: left; overflow-wrap: anywhere; white-space: normal;
+}
+.cast-select small, .cast-select b { display: block }
+.cast-wave { display: block; height: 40px; color: var(--speaker); background: color-mix(in srgb,currentColor 14%,#191b21); border-radius: 4px }
+.cast-assign { padding: 13px var(--pad) }
+.cast-save { text-decoration: none; color: var(--ink); border: 1px solid var(--muted); border-radius: 24px; padding: 5px 18px; font-weight: 600 }
+.cast-save:hover { background: var(--raised) }
+.cast-empty, .cast-warning, .cast-details { padding: 10px var(--pad); color: var(--muted); overflow-wrap: anywhere }
+.cast-warning { color: var(--amber) }
+.cast-details { border-top: 1px solid var(--line) }
+.cast-details .cast-row { margin-block: 10px }
+.cast-library { width: min(620px,94vw); padding: 18px; background: var(--panel); color: var(--ink) }
+.cast-library::backdrop { background: #0009 }
+.cast-library > .cast-row { margin-bottom: 12px; flex-wrap: wrap }
+.cast-results { max-height: 60vh; overflow: auto }
+.cast-results > div { padding: 12px 4px; border-top: 1px solid var(--line) }
+.cast-results label { white-space: nowrap; display: flex; align-items: center; gap: 6px }
+.cast-results .cast-row + .cast-row { margin-top: 8px }
+@media (max-width: 1120px) {
+  .cast-room { scroll-padding-top: 270px }
+  .cast-head { flex-wrap: wrap }
+  .cast-editor { --pad: 15px }
+}
+@media (max-width: 960px) {
+  .casting { display: block; height: auto }
+  .cast-room { max-height: 48vh; min-height: 310px }
+  .cast-editor { border-top: 1px solid var(--line); border-left: 0 }
+  .cast-tools { position: static }
+  .cast-head { min-height: 68px; padding-block: 9px }
+  .cast-head h1 { font-size: 18px }
+  .cast-grid { grid-template-columns: repeat(auto-fill,minmax(112px,1fr)) }
+  .cast-art { min-height: 62px }
+  .cast-form .cast-row { flex-wrap: wrap }
+}

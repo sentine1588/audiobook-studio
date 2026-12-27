@@ -56,6 +56,60 @@ def desktop(root, bundle):
             child.stdout.close()
 
 
+def check_casting(page, root, book):
+    from tests.fixtures import tone
+    page.get_by_role('button', name='Voice Studio', exact=True).click()
+    cards = page.locator('.cast-card')
+    cards.first.wait_for()
+    assert cards.count() == 3
+    assert 'clip' not in page.locator('#casting').inner_text().lower()
+    colors = page.request.get(book).json()['speakerColors']
+    assert cards.first.evaluate("el => el.style.getPropertyValue('--speaker')") == colors['iris']
+    page.keyboard.press('Control+f')
+    search = page.get_by_role('searchbox', name='Search characters')
+    assert search.evaluate('el => document.activeElement === el')
+    search.fill('rowan')
+    assert cards.count() == 1
+    cards.first.click()
+    search.fill('')
+    prompt = page.get_by_role('textbox', name='Voice description', exact=True)
+    prompt.fill('Quiet, warm and deliberate.')
+    cards.filter(has_text='Iris').click()
+    assert not prompt.input_value()
+    cards.filter(has_text='Rowan').click()
+    assert prompt.input_value() == 'Quiet, warm and deliberate.'
+    # Validate the job request on CPU-only runners without starting Qwen.
+    page.route(book + '/jobs', lambda route: route.fulfill(json={'id': 999}))
+    with page.expect_request(book + '/jobs') as req:
+        page.get_by_role('button', name='Generate 3 takes').click()
+    opts = req.value.post_data_json
+    assert opts['name'] == 'rowan' and opts['kind'] == 'design' and opts['count'] == 3
+    assert opts['prompt'] == prompt.input_value() and opts['text']
+    page.get_by_text('Queued voice auditions #999').wait_for()
+    page.unroute(book + '/jobs')
+    page.get_by_role('button', name='Clone voice', exact=True).click()
+    recording = root / 'original.wav'
+    tone(recording)
+    transcript = root / 'original.txt'
+    transcript.write_text('Nearly.', encoding='utf-8')
+    page.locator('#casting input[multiple]').set_input_files([recording, transcript])
+    page.get_by_role('button', name='Save reference').click()
+    page.locator('.cast-wave').wait_for()
+    page.get_by_role('button', name='Play Rowan', exact=True).click()
+    page.get_by_role('button', name='Pause Rowan', exact=True).click()
+    page.once('dialog', lambda d: d.accept())
+    page.get_by_role('button', name='Assign voice', exact=True).click()
+    page.get_by_text('1 of 3 assigned').wait_for()
+    page.reload()
+    page.get_by_text('1 of 3 assigned').wait_for()
+    page.get_by_role('group', name='Filter characters').get_by_text('Assigned', exact=True).click()
+    assert cards.count() == 1 and 'Rowan' in cards.first.inner_text()
+    page.get_by_role('button', name='Voice library', exact=True).click()
+    page.get_by_role('button', name='Audition', exact=True).click()
+    page.locator('.cast-wave').wait_for()
+    assert page.request.get(book).json()['cast']['rowan']
+
+
 def main(bundle):
     with tempfile.TemporaryDirectory(prefix='Studio é ') as path, sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -181,6 +235,7 @@ def main(bundle):
             page.unroute('**/chapters/2')
             page.get_by_role('button', name='Next chapter', exact=True).click()
             page.locator('#edit textarea').filter(has_text='Beyond the shore, the light returned.').wait_for()
+            check_casting(page, root, book)
             for name, field, value in [('Book settings', '#settings input[name=title]', 'Unsaved'),
                                        ('Pacing', '#pace input', '1234')]:
                 page.get_by_role('button', name=name, exact=True).click()
