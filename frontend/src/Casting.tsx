@@ -20,6 +20,7 @@ type Voice = {
 type Book = Omit<Project, "voices"> & {
   voices: Voice[]
   speakerColors: Record<string, string>
+  auditionLines: Record<string, { text: string; chapter: number }[]>
   assets: { id: string; kind: string; meta: { voice?: string; text?: string; reason?: string; heard?: string } }[]
 }
 export type CastingProps = {
@@ -45,8 +46,8 @@ const presets = {
   Mentor: "Mature, steady voice in a lower register. Calm authority, with gentle warmth and thoughtful pauses.",
   Commander: "Firm, focused voice with crisp diction, restrained intensity and short, deliberate pauses.",
 }
-const defaults = { prompt: "", text: samples[0], delivery: "Natural", count: 3, clone: false, transcript: "" }
-type Draft = typeof defaults & { file?: File; selected?: string; job?: number; name?: string }
+const defaults = { prompt: "", delivery: "Natural", count: 3, clone: false, transcript: "" }
+type Draft = typeof defaults & { text?: string; file?: File; selected?: string; job?: number; name?: string }
 const display = (role: string) => role.replaceAll("_", " ").replace(/\b[a-z]/g, c => c.toUpperCase())
 function initials(name: string) {
   const words = name.trim().split(/[\s_]+/)
@@ -59,9 +60,9 @@ function Avatar({ name }: { name: string }) {
   return <span className="cast-avatar" aria-hidden="true">{initials(name)}</span>
 }
 
-function TextBox({ label, value, update, limit, children, fail }: {
+function TextBox({ label, value, update, limit, children, fail, source }: {
   label: string; value: string; update: (s: string) => void; limit: number
-  children?: ReactNode; fail: CastingProps["fail"]
+  children?: ReactNode; fail: CastingProps["fail"]; source?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   async function read(file?: File) {
@@ -86,7 +87,7 @@ function TextBox({ label, value, update, limit, children, fail }: {
     <div className="cast-text">
       <textarea aria-label={label} value={value} onChange={e => update(e.target.value)} maxLength={limit}
         placeholder={label === "Voice description" ? "Describe tone, accent and delivery, or choose a preset." : "Type or drop a TXT file"} />
-      <small>Drop TXT here</small><small>{value.length} / {limit}</small>
+      <small>{source && source + " · "}Drop TXT here</small><small>{value.length} / {limit}</small>
     </div>
   </div>
 }
@@ -292,6 +293,12 @@ export function Casting({ book, initialRole, initialVoice, canReuse, jobs, run, 
     catch { return [] }
   })
   const draft: Draft = Object.hasOwn(drafts, role) ? drafts[role] : defaults
+  // Derive the initial line without writing over a typed, dropped or cleared draft.
+  const lines = Object.hasOwn(book.auditionLines, role) ? book.auditionLines[role] : []
+  const options = lines.length ? lines.map(line => line.text) : samples
+  const audition = draft.text ?? options[0]
+  const index = options.indexOf(audition)
+  const source = lines[index] ? "Chapter " + lines[index].chapter : index >= 0 ? "Sample" : undefined
   function change(patch: Partial<Draft>, target = role) {
     setDrafts(all => ({ ...all, [target]: { ...defaults, ...all[target], ...patch } }))
   }
@@ -341,7 +348,7 @@ export function Casting({ book, initialRole, initialVoice, canReuse, jobs, run, 
         const id = await saveReference(data)
         if (id) change({ selected: id, file: undefined, transcript: "" })
       } else {
-        const job = await design({ name, prompt, text: draft.text.trim(), count: draft.count })
+        const job = await design({ name, prompt, text: audition.trim(), count: draft.count })
         change({ job, selected: undefined })
       }
     } catch (error) { fail(error) }
@@ -416,8 +423,10 @@ export function Casting({ book, initialRole, initialVoice, canReuse, jobs, run, 
               change({ prompt }); setShowPresets(false)
             }}>{label}</ActionButton>)}
           </div>}
-          <TextBox label="Audition text" value={draft.text} update={text => change({ text })} limit={2500} fail={fail}>
-            <ActionButton isQuiet onPress={() => change({ text: samples[(samples.indexOf(draft.text)+1)%samples.length] })}><RefreshCw />Try another</ActionButton>
+          <TextBox label="Audition text" value={audition} source={source} update={text => change({ text })} limit={2500} fail={fail}>
+            {(options.length > 1 || index < 0) && <ActionButton isQuiet onPress={() => change({ text: options[(index+1)%options.length] })}>
+              <RefreshCw />{index < 0 && lines.length ? "Use script" : "Try another"}
+            </ActionButton>}
           </TextBox>
           <div className="cast-params">
             <Picker label="Delivery" value={draft.delivery} onChange={key => change({ delivery: String(key) })}>
@@ -428,7 +437,7 @@ export function Casting({ book, initialRole, initialVoice, canReuse, jobs, run, 
             </Picker>
           </div>
           {prompt.length > 4000 && <small>Shorten the description to leave room for the delivery direction.</small>}
-          <Button variant="accent" size="L" isDisabled={busy || generating || !draft.prompt.trim() || prompt.length > 4000 || !draft.text.trim()}
+          <Button variant="accent" size="L" isDisabled={busy || generating || !draft.prompt.trim() || prompt.length > 4000 || !audition.trim()}
             onPress={submit}>{generating || busy ? "Generating…" : `Generate ${draft.count} takes`}</Button>
           {job && job.state !== "complete" && <small role="status">Job #{job.id} · {job.state} · {job.error || job.stats.phase}</small>}
         </>}

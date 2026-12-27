@@ -66,6 +66,29 @@ class Cases(unittest.TestCase):
     def setUp(self):
         setup()
 
+    def test_script_auditions_follow_spoken_edits_and_roles(self):
+        b = s.create(plan())
+        s.edit(b, 1, 'rule', dict(find='there', replace='here'))
+        s.edit(b, 1, 'cast', dict(role='extra', voice=''))
+        lines = app.dashboard(b['id'])['auditionLines']
+        self.assertEqual(lines['iris'], [dict(text='Are we here?', chapter=1),
+                                         dict(text='Look!', chapter=2)])
+        self.assertEqual(lines['rowan'], [dict(text='Nearly.', chapter=1)])
+        self.assertNotIn('extra', lines)
+        self.assertNotIn('…', [line['text'] for line in lines['narrator']])
+        self.assertEqual(s.clips(s.load(b['id']), 1)[1]['source'], 'Are we there?')
+
+    def test_script_auditions_prefer_dialogue_and_limit_choices(self):
+        line = 'If we leave before dawn, we should reach the river before the first light of morning.'
+        rows = [dict(role='pilot', text=t) for t in ['Oh!', line, line, '  ', '…', '?!']]
+        self.assertEqual(app.audition_lines({'1': rows})['pilot'],
+                         [dict(text=line, chapter=1), dict(text='Oh!', chapter=1)])
+        rows.extend(dict(role='pilot', text=f'Order number {n}.') for n in range(10))
+        rows.append(dict(role='guard', text='word ' * 100))
+        lines = app.audition_lines({'1': rows})
+        self.assertEqual(len(lines['pilot']), 5)
+        self.assertLessEqual(len(lines['guard'][0]['text'].split()), 36)
+
     def test_color_persistence_and_upgrade(self):
         s.execute('drop table speaker_colors')
         b = s.create(plan())

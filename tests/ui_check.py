@@ -33,6 +33,11 @@ def browser(base):
 
         click('existing')
         wait_for_job('scan')
+        click('nav:voices')
+        click('role:iris')
+        click('design')
+        assert page.locator('#design [name=text]').input_value() == 'Are we there?'
+        page.keyboard.press('Escape')
         click('nav:overview')
         page.get_by_text('Needs review', exact=True).last.wait_for()
         for i in (1, 2):

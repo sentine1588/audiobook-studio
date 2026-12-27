@@ -484,6 +484,33 @@ def import_book(file: UploadFile | None=None, title: str=Form(''), text: str=For
         b = s.create(dict(chapters={'1': s.chapter(pars)}, schema_version=1), title, inferred=True)
     return {'id': b['id']}
 
+def audition_lines(chapters):
+    """A small set of distinct spoken lines for each role, in preference order."""
+    candidates = {}
+    for chapter, rows in chapters.items():
+        for row in rows:
+            # Use the current spoken text, including edits and pronunciation rules.
+            text = row['text'].strip()
+            if len(text) > 240:
+                # Keep an excerpt of unusually long imported paragraphs.
+                text = re.sub(r'\s+\S*$', '', text[:240]).strip()
+            if len(text.split()) > 36:
+                text = next(s.chunks(text)).strip()
+            if not any(c.isalnum() for c in text):
+                continue
+            candidates.setdefault(row['role'], {}).setdefault(text, int(chapter))
+
+    def rank(text):
+        # Prefer a complete line of dialogue over a fragment or short interjection.
+        complete = text.rstrip('”’"\'»)]').endswith(('.', '?', '!'))
+        return abs(len(text.split()) - 22) + (0 if complete else 6)
+
+    return {
+        role: [dict(text=text, chapter=lines[text]) for text in sorted(lines, key=rank)[:5]]
+        for role, lines in candidates.items()
+    }
+
+
 @app.get('/api/books/{pid}')
 def dashboard(pid: str):
     b = s.load(pid)
@@ -506,6 +533,7 @@ def dashboard(pid: str):
         ))
     b['roles'] = s.roles(b)
     b['speakerColors'] = s.speaker_colors(b['roles'])
+    b['auditionLines'] = audition_lines(rs)
     b['chapters'] = chapters
     b.pop('reviewed')
     b['assets'] = [dict(x, meta={k: v for k, v in x['meta'].items() if k != 'markers'}) for x in s.assets(pid)]

@@ -72,10 +72,23 @@ def check_casting(page, root, book):
     assert cards.count() == 1
     cards.first.click()
     search.fill('')
+    audition = page.get_by_role('textbox', name='Audition text', exact=True)
+    assert audition.input_value() == 'Nearly.'
     prompt = page.get_by_role('textbox', name='Voice description', exact=True)
     prompt.fill('Quiet, warm and deliberate.')
     cards.filter(has_text='Iris').click()
     assert not prompt.input_value()
+    # The script editor just changed Iris's first spoken line.
+    assert audition.input_value() == 'Are we there yet?'
+    page.get_by_role('button', name='Try another').click()
+    assert audition.input_value() == 'Look!'
+    audition.fill('My custom reading.')
+    cards.filter(has_text='Rowan').click()
+    assert audition.input_value() == 'Nearly.'
+    cards.filter(has_text='Iris').click()
+    assert audition.input_value() == 'My custom reading.'
+    page.get_by_role('button', name='Use script').click()
+    assert audition.input_value() == 'Are we there yet?'
     cards.filter(has_text='Rowan').click()
     assert prompt.input_value() == 'Quiet, warm and deliberate.'
     # Validate the job request on CPU-only runners without starting Qwen.
@@ -84,10 +97,11 @@ def check_casting(page, root, book):
         page.get_by_role('button', name='Generate 3 takes').click()
     opts = req.value.post_data_json
     assert opts['name'] == 'rowan' and opts['kind'] == 'design' and opts['count'] == 3
-    assert opts['prompt'] == prompt.input_value() and opts['text']
+    assert opts['prompt'] == prompt.input_value() and opts['text'] == 'Nearly.'
     page.get_by_text('Queued voice auditions #999').wait_for()
     page.unroute(book + '/jobs')
     page.get_by_role('button', name='Clone voice', exact=True).click()
+    assert page.get_by_label('Reference transcript', exact=True).input_value() == ''
     recording = root / 'original.wav'
     tone(recording)
     transcript = root / 'original.txt'
@@ -107,6 +121,10 @@ def check_casting(page, root, book):
     page.get_by_role('button', name='Voice library', exact=True).click()
     page.get_by_role('button', name='Audition', exact=True).click()
     page.locator('.cast-wave').wait_for()
+    page.locator('.cast-details summary').click()
+    page.get_by_role('button', name='Test clone', exact=True).click()
+    assert page.locator('#clone [name=text]').input_value() == 'Are we there yet?'
+    page.keyboard.press('Escape')
     assert page.request.get(book).json()['cast']['rowan']
 
 
