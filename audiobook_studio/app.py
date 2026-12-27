@@ -505,6 +505,7 @@ def dashboard(pid: str):
             estimated=sum(len(x['text'].split()) * 19200 for x in xs if not x['take'])
         ))
     b['roles'] = s.roles(b)
+    b['speakerColors'] = s.speaker_colors(b['roles'])
     b['chapters'] = chapters
     b.pop('reviewed')
     b['assets'] = [dict(x, meta={k: v for k, v in x['meta'].items() if k != 'markers'}) for x in s.assets(pid)]

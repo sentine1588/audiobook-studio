@@ -1,11 +1,13 @@
 import { Provider } from "@react-spectrum/s2/Provider"
 import { createRoot } from "react-dom/client"
 import { ClipBrowser, type BrowserProps } from "./ClipBrowser"
+import { Casting, type CastingProps } from "./Casting"
 import { EditorShell } from "./Shell"
 import type { ComponentProps } from "react"
 
 declare global {
   interface Window {
+    renderCasting: (props: CastingProps | null) => void
     renderClips: (props: BrowserProps | null) => void
     renderEditorShell: (state: ComponentProps<typeof EditorShell>) => void
   }
@@ -31,6 +33,19 @@ window.renderClips = props => {
   clips ??= createRoot(document.getElementById("clip-browser")!)
   clips.render(<Provider colorScheme={document.documentElement.classList.contains("light") ? "light" : "dark"}>
     <ClipBrowser {...props} />
+  </Provider>)
+}
+
+let casting: ReturnType<typeof createRoot> | undefined
+window.renderCasting = props => {
+  if (!props) {
+    casting?.unmount()
+    casting = undefined
+    return
+  }
+  casting ??= createRoot(document.getElementById("casting")!)
+  casting.render(<Provider colorScheme={document.documentElement.classList.contains("light") ? "light" : "dark"}>
+    <Casting key={props.book.id} {...props} />
   </Provider>)
 }
 

@@ -186,13 +186,15 @@ async function go(v,reset=true,next=ch,opening=null,selected=null){
    previous.pause()
  }
  window.renderClips?.(null)
+ if(v==='voices'&&window.renderCasting&&$('#casting')&&!opening){drawCasting();return}
+ window.renderCasting?.(null)
  $('#page').innerHTML=({library,overview,script:editor,review:editor,voices,generate,pace,sound:soundPage,master,settings})[view]()
  if(v==='overview'||v==='generate')renderChapters()
  if(v==='review'||v==='script'){drawRows();await inspectClip()}
  if(token!==seq)return
  if(v==='review'||v==='pace')await wirePlayer()
  if(v==='sound')await openDesk()
- if(v==='voices')drawWaves()
+ if(v==='voices')window.renderCasting?drawCasting():drawWaves()
  if(v==='generate')updateJobs()
 }
 function library(){
@@ -412,7 +414,36 @@ function drawWaves(){
  a.forEach((y,i)=>{g.fillStyle=i%5===0?'#3ea08c':'#61cbb6';g.fillRect(i*4,55-y/max*52,2,2+y/max*104)})
  })
 }
+// Desktop uses the Spectrum casting panel. The standalone editor remains buildless.
+function drawCasting(){
+ if(!window.renderCasting||!$('#casting'))return
+ const book=b,token=seq
+ window.renderCasting({
+   book,initialRole:roleId,initialVoice:voiceId,canReuse:typeof previewCast==="function",
+   jobs:jobs.filter(j=>j.p===book.id&&j.kind==='design'),
+   run:(name,role,id)=>{
+     if(token!==seq)return
+     roleId=role;voiceId=id
+     return action(name).catch(fail)
+   },
+   design:async opts=>{
+     const job=await api('/api/books/'+book.id+'/jobs',{kind:'design',...opts})
+     if(token===seq)notify('Queued voice auditions #'+job.id)
+     return job.id
+   },
+   saveReference:async fd=>{
+     const id=await api('/api/voice',fd)
+     if(token!==seq)return
+     const data=await api('/api/books/'+book.id)
+     if(token!==seq)return
+     b=data;drawCasting();notify('Reference saved to the voice library')
+     return id
+   },
+   fail
+ })
+}
 function voices(){
+ if(window.renderCasting)return '<div id="casting"></div>'
  roleId=b.roles.includes(roleId)?roleId:b.roles[0]
  const selected=b.voices.find(x=>x.id===(voiceId||b.cast[roleId]))||b.voices[0]
  voiceId=selected?.id
@@ -599,6 +630,7 @@ async function action(a){
    const theme=document.documentElement.classList.toggle('light')?'light':'dark'
    navigation()
    if(window.renderClips&&$('#clip-browser'))drawRows()
+   if(view==='voices')drawCasting()
    await savePreferences({theme})
    break}
  case 'placeSound':{const m=marks.findLast(x=>x.start<=t.currentTime);soundJump=m?{id:m.id,offset:t.currentTime-m.start}:null;await refresh();await go('sound');break}
@@ -695,7 +727,7 @@ document.addEventListener('submit',async e=>{
  case 'mix':await exportMix(false);break
  case 'design':case 'clone':if(d.count)d.count=+d.count;await queue(f.id,{...d,voice:voiceId||'',name:d.name||roleId});break
  case 'pace':await edit('pace',{values:d});break
- case 'newrole':if(b.roles.includes(d.role))throw Error('Role already exists.');roleId=d.role;await edit('cast',{role:d.role,voice:''});break
+ case 'newrole':if(b.roles.includes(d.role))throw Error('Role already exists.');roleId=d.role;voiceId=null;await edit('cast',{role:d.role,voice:''});break
  case 'rule':if(confirm('Apply this pronunciation throughout the book? Affected lines will need new audio.'))await edit('rule',d);break
  case 'settings':if(d.attention===b.attention||confirm('Change attention method? Cached takes are scoped to the selected backend.'))await edit('settings',d);break
  default:await edit(f.id,{...d,clip:cid});highlight(true)
@@ -736,7 +768,7 @@ document.addEventListener('keydown',e=>{
    return
  }
  if(command&&key==='f'){
-   const find=$('#find, #clip-browser input[type=search]')
+   const find=$('#find, #clip-browser input[type=search], #casting input[type=search]')
    if(find){e.preventDefault();find.focus();find.select()}
    return
  }
@@ -768,6 +800,7 @@ async function poll(){
   if(b?.id===old){b=data;if(view==='overview')await go(view,false);if(view==='generate')renderChapters()}
  }
  renderedJobState=state;telemetry()
+ if(view==='voices'&&window.renderCasting)drawCasting()
  if(view==='generate')await updateJobs()
  }catch(e){console.warn(e)}finally{setTimeout(poll,1800)}
 }
