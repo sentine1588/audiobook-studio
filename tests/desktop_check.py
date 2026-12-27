@@ -274,8 +274,10 @@ def main(bundle):
             page.get_by_text('· 1 selected', exact=True).wait_for()
             page.get_by_role('link', name='Edit chapter 1', exact=True).click()
             assert text.input_value() == 'The fog lifted above the inlet.'
-            page.keyboard.press('Control+f')
+            # The React clip browser mounts separately from the native text field.
             search = page.get_by_role('searchbox', name='Search clips')
+            search.wait_for()
+            page.keyboard.press('Control+f')
             assert search.evaluate('el => document.activeElement === el')
             search.fill('Are we there')
             page.get_by_role('checkbox', name='Select visible (1)').press('Space')
