@@ -103,6 +103,111 @@ class Cases(unittest.TestCase):
         self.assertEqual({k:extended[k] for k in custom}, custom)
         self.assertEqual(b, s.load(b['id']))
 
+    def test_effect_rules_detect_actions_not_dialogue_props_or_comparisons(self):
+        from audiobook_studio import effects
+        def events(text, role='narrator'):
+            clip = dict(text=text, role=role, id='001-01')
+            return [item['name'] for item, _ in effects.events(1, clip)]
+
+        self.assertEqual(events('He ignited his lightsaber.'), ['Lightsaber ignition'])
+        self.assertEqual(events('The blast doors slid open.'), ['Door opening'])
+        self.assertEqual(events('The ship entered hyperspace.'), ['Hyperspace jump'])
+        self.assertEqual(events('Blaster bolts streaked overhead.'), ['Blaster fire'])
+        self.assertEqual(events('Rain began falling through the trees.'), ['Rain'])
+        self.assertEqual(events('A door slammed. Footsteps echoed.'), ['Door slam', 'Footsteps'])
+        for line in ['He held his blaster.', 'The door did not open.', 'No footsteps echoed.',
+                     'The toy shot upward with the speed of blaster fire.', 'The alarm never sounded.']:
+            self.assertEqual(events(line), [], line)
+        self.assertEqual(events('The door slammed.', 'iris'), [])
+
+    def test_whole_book_effect_review_before_generation(self):
+        book = plan()
+        book['chapters']['1']['clips'][0]['text'] = 'The door slammed.'
+        book['chapters']['2']['clips'][0]['text'] = 'Rain began falling.'
+        b = s.create(book)
+        tone(s.ROOT/'music/Rain.wav')
+        tone(s.ROOT/'sound_effects/Train.wav')
+        tone(s.ROOT/'sound_effects/Door_Slam_02.wav')
+        scan = app.scan_effects(b['id'])
+        self.assertEqual(scan['rev'], b['rev'])
+        self.assertEqual(s.load(b['id']), b)
+        door, rain = scan['suggestions']
+        self.assertEqual((door['chapter'], rain['chapter']), (1, 2))
+        self.assertNotEqual(door['id'], rain['id'])
+        self.assertFalse(door['ready'])
+        self.assertFalse(rain['asset'])
+        self.assertEqual(len(scan['files']), 2)
+        file = next(a for a in scan['files'] if a['id']==door['asset'])
+        self.assertEqual(file['name'], 'Door_Slam_02.wav')
+        def pick(event, **kw):
+            return app.EffectReview(rev=s.load(b['id'])['rev'], id=event['id'],
+                                    chapter=event['chapter'], clip=event['clip'], **kw)
+
+        choice = pick(door, asset=file['id'], sha=file['sha'], shift=.15, gain=-20)
+        with self.assertRaisesRegex(ValueError, 'narration'):
+            app.review_effect(b['id'], 'preview', choice)
+        with self.assertRaises(ValueError):
+            app.review_effect(b['id'], 'reject', pick(dict(rain, id=door['id'])))
+        app.review_effect(b['id'], 'accept', choice)
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            app.review_effect(b['id'], 'accept', choice)
+        with self.assertRaisesRegex(ValueError, 'already placed'):
+            app.review_effect(b['id'], 'accept', pick(door, asset=file['id'], sha=file['sha']))
+        app.review_effect(b['id'], 'reject', pick(rain))
+        stored = s.load(b['id'])
+        self.assertEqual(stored['chapters'], b['chapters'])
+        cue, = stored['soundtrack']['1']
+        self.assertEqual((cue['gain'],cue['shift'],cue['clip']), (-20,.15,door['clip']))
+        self.assertEqual([x['state'] for x in app.scan_effects(b['id'])['suggestions']], ['placed','rejected'])
+        app.review_effect(b['id'], 'restore', pick(rain))
+        app.review_effect(b['id'], 'remove', pick(door))
+        self.assertEqual([x['state'] for x in app.scan_effects(b['id'])['suggestions']], ['pending','pending'])
+        tone(s.ROOT/'sound_effects/Door_Slam_02.wav', 2.1)
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            app.review_effect(b['id'], 'accept', pick(door, asset=file['id'], sha=file['sha']))
+        music = s.assets(b['id'], 'music')[0]
+        with self.assertRaises(ValueError):
+            app.review_effect(b['id'], 'accept', pick(rain, asset=music['id'], sha=file['sha']))
+
+    def test_effect_preview_mixes_selected_line_without_saving(self):
+        import io
+        import numpy as np
+        b, _ = imported()
+        original = s.clips(b, 1)[0]
+        # A new spoken line needs a new selected take.
+        s.edit(b, 1, 'edit', dict(clip=original['id'], role='narrator', text='Then a door slammed.'))
+        take = s.ROOT/'output/new.wav'
+        tone(take, 1.4, 330)
+        s.record(b, 1, original, s.vhash(b), take, {}, accepted=True)
+        tone(s.ROOT/'sound_effects/DoorSlam01.wav', .5, 920)
+        scan = app.scan_effects(b['id'])
+        item, = scan['suggestions']
+        self.assertTrue(item['ready'])
+        self.assertGreater(item['shift'], 0)
+        fx, = scan['files']
+        choice = app.EffectReview(rev=b['rev'], id=item['id'], chapter=1, clip=original['id'],
+                                  asset=fx['id'], sha=fx['sha'], shift=.25, duration=.5)
+        before = s.load(b['id'])
+        response = app.review_effect(b['id'], 'preview', choice)
+        self.assertEqual(s.load(b['id']), before)
+        with wave.open(io.BytesIO(response.body)) as w:
+            self.assertEqual((w.getframerate(),w.getnchannels()), (48000,2))
+            y = np.frombuffer(w.readframes(w.getnframes()), '<i2')[::2]
+        def power(offset, hz):
+            return abs(np.fft.rfft(y[offset:offset+4800])[hz//10])
+        self.assertGreater(power(14400, 920), 10*power(0, 920))
+        self.assertGreater(power(14400, 330), power(14400, 920))
+        app.review_effect(b['id'], 'accept', choice)
+        cue, = s.load(b['id'])['soundtrack']['1']
+        # A manually placed equivalent must not be removed by suggestion review.
+        app.save_audio(b['id'], 1, app.Score(rev=b['rev']+1,cues=[dict(cue,id='a'*16)]))
+        placed, = app.scan_effects(b['id'])['suggestions']
+        self.assertEqual((placed['anchor'], placed['shift']), (original['id'], .25))
+        self.assertFalse(placed['own'])
+        self.assertEqual(placed['state'], 'placed')
+        with self.assertRaises(ValueError):
+            app.review_effect(b['id'], 'remove', choice.model_copy(update={'rev': b['rev']+2}))
+
     def test_sound_mix(self):
         import numpy as np
         from audiobook_studio import soundtrack

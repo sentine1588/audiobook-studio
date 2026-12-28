@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 from . import store as s
 from .engine.studio_platform import lock_exclusive, physical_memory, CONSOLE_FLAGS
-from . import soundtrack as sound
+from . import soundtrack as sound, effects
 from .paths import EDITOR, SERVICE_ROOT, WORKSPACE
 import tempfile
 import logging
@@ -669,6 +669,75 @@ class Placement(Model):
     muted: bool
     loop: bool
     duck: bool
+
+
+class EffectReview(Model):
+    rev: int
+    chapter: int = Field(ge=1)
+    clip: str = Field(max_length=40)
+    id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    asset: str = ''
+    sha: str = ''
+    gain: float = Field(-15, ge=-60, le=0)
+    shift: float = Field(0, ge=0, le=60)
+    duration: float = Field(2, ge=.001, le=120)
+    loop: bool = False
+
+
+@app.post('/api/books/{pid}/sound-suggestions')
+def scan_effects(pid: str):
+    return effects.scan(s.load(pid))
+
+
+@app.post('/api/books/{pid}/sound-suggestions/{action}')
+def review_effect(pid: str, action: Literal['accept', 'reject', 'restore', 'preview', 'remove'],
+                  item: EffectReview):
+    b = s.load(pid)
+    if b['rev'] != item.rev:
+        raise ValueError('The book changed. Rescan before reviewing this line.')
+    clip = next((x for x in s.clips(b, item.chapter) if x['id'] == item.clip), None)
+    event = next((e for e, _ in effects.events(item.chapter, clip) if e['id'] == item.id), None) if clip else None
+    if not event:
+        raise ValueError('This suggestion no longer matches the script. Rescan the book.')
+
+    n = str(item.chapter)
+    cues = b.get('soundtrack', {}).get(n, [])
+    placed = next((c for c in cues if c['id'] == item.id), None)
+    rejected = set(b.get('rejected_sfx', []))
+    if action == 'remove':
+        if not placed or placed['kind'] != 'sfx':
+            raise ValueError('No placement from this suggestion exists.')
+        cues.remove(placed)
+    elif placed:
+        raise ValueError('This suggestion is already placed.')
+    elif action in ('reject', 'restore'):
+        if action == 'reject':
+            rejected.add(item.id)
+        else:
+            rejected.discard(item.id)
+        b['rejected_sfx'] = sorted(rejected)
+    else:
+        if item.id in rejected:
+            raise ValueError('Restore the suggestion before using it.')
+        asset = s.one("select name from assets where p=? and id=? and kind='sfx'", pid, item.asset)
+        fade = min(.4, item.duration/4) if item.loop else 0
+        cue = Placement(id=item.id, kind='sfx', clip=item.clip, asset=item.asset, sha=item.sha,
+                        name=asset['name'][:180], trim=0, duration=item.duration, shift=item.shift,
+                        gain=item.gain, loop=item.loop, fade_in=fade, fade_out=fade,
+                        muted=False, duck=False).model_dump()
+        path, info = sound.check_source(pid, cue)
+        if not item.loop:
+            cue['duration'] = min(item.duration, info['length'])
+        if action == 'preview':
+            row = next(x for x in s.status(b, item.chapter)[n] if x['id'] == item.clip)
+            if not row['take']:
+                raise ValueError('Generate or select narration for this line first.')
+            return Response(effects.audition(s.safe(row['path']), path, cue), media_type='audio/wav')
+        if len(cues) >= 2000 or any(c['clip'] == item.clip and c['asset'] == item.asset for c in cues):
+            raise ValueError('Check existing cues before placing this effect again.')
+        b.setdefault('soundtrack', {}).setdefault(n, []).append(cue)
+    return dict(rev=s.save(b, f'SFX • {action} • {event["name"]} • {n}/{item.clip}')['rev'])
+
 
 class Score(Model):
     rev: int

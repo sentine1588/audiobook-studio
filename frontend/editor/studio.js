@@ -694,6 +694,7 @@ async function action(a){
    if(view==='voices')drawCasting()
    await savePreferences({theme})
    break}
+ case 'scanEffects':await reviewEffects();break
  case 'placeSound':{const m=marks.findLast(x=>x.start<=t.currentTime);soundJump=m?{id:m.id,offset:t.currentTime-m.start}:null;await refresh();await go('sound');break}
  case 'nav':await refresh();await go(v);break
  case 'folder':showFolders();break

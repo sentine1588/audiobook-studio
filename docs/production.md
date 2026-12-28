@@ -64,6 +64,18 @@ Qwen uses CUDA, bfloat16, transcript-conditioned prompts per role, temperature 0
 
 ## Music and sound effects
 
+### Find effects in the script
+
+In **Music & SFX**, save any timeline edits, then choose **Scan for sound effects**. The scan runs locally across all chapters, even before you generate narration. It uses English phrases in narrator lines (`narrator`, `narration` and `narrator_…`) to identify actions such as a door slamming, a lightsaber igniting or rain starting. It can miss events or suggest a sound for a figurative description. Review the highlighted words in context.
+
+1. Search by effect or script text, or filter by chapter. **Matched** means a filename in your effects library fits the suggestion. Names such as `Door_Slam_01.wav` and `Lightsaber_Ignition.wav` help. For **Missing file**, choose an existing recording or **Import effect**. An import adds the file to the shared library.
+2. Listen with **Hear effect**. Set the delay from the start of the line, volume, duration and looping. If the line has a selected take, the initial delay is estimated from the position of the phrase in the line. **Preview with narration** plays up to 20 seconds of that take and the proposed effect. Without a take the delay starts at zero. Check the timing after generation.
+3. **Accept & save** immediately adds a cue to the line. The cue follows that line when pacing changes. Open **Placed** to jump to the timeline once narration is available. **Reject** hides the suggestion on future scans of that line. Use **Rejected** to restore it.
+
+Scanning and previewing leave the script, saved cues and rendered audio unchanged. Rescanning recognizes previously accepted cues and matching manual placements. To hear everything together, use the chapter preview below.
+
+### Edit the timeline
+
 1. In **Audio review**, pause near a line and choose **Place sound**, or open **Music & SFX**. The editor builds a temporary listening copy from selected takes. Fill any gaps before rendering.
 2. Choose **Music** or **Effects** and select **Import audio**. WAV, MP3, M4A, and FLAC are supported. The upload limit is 512 MB per request. To share files between books, place them in `music/` or `sound_effects/` and rescan.
 3. Click the waveform or jump to a time. Use the play button to audition a file, then press **+** to place it. Gold blocks are music and purple blocks are effects.

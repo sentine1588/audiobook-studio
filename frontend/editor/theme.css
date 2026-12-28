@@ -152,3 +152,47 @@ kbd { font-family: inherit; color: var(--ink); padding: 3px 7px; background: var
   .edit-panes > section { max-height: none; position: static }
 }
 }
+
+/* Whole-book sound review uses the same modal and timeline colors as Music & SFX. */
+#modal:has(#fxReview) { width: min(1020px, 95vw); max-height: 94dvh; border-radius: 12px }
+#modal:has(#fxReview) > .head { padding: 14px 20px; border-bottom: 1px solid var(--line) }
+#modal:has(#fxReview) > .pad { padding: 16px 20px 18px }
+#modal:has(#fxReview) .errors:empty, #fxIssues:empty { display: none }
+#fxSummary { font-size: 13px; margin: 3px 0 0; color: var(--muted) }
+.fxTools, .fxGrid, .fxFile, .fxParams { display: grid; gap: 12px; min-width: 0 }
+.fxTools { grid-template-columns: minmax(0, 1fr) minmax(145px, 21%) minmax(160px, 23%) }
+.fxGrid { grid-template-columns: minmax(230px, 35%) minmax(0,1fr); height: clamp(345px, 59vh, 570px) }
+#fxRows, #fxDetail { min-width: 0; overflow: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 8px }
+#fxRows { background: var(--side); padding: 6px }
+#fxRows .fxRow { display: grid; width: 100%; text-align: left; gap: 3px; justify-content: stretch;
+  white-space: normal; padding: 11px 12px; border: 1px solid transparent; background: transparent; color: var(--ink) }
+#fxRows .fxRow:hover { background: var(--lift) }
+#fxRows .fxRow[aria-pressed=true] { background: var(--tint); border-color: var(--accent) }
+.fxRow b { font-size: 14px }
+.fxRow .between { gap: 5px }
+.fxRow small { font-size: 11px }
+.fxState.matched { color: var(--accent) }
+.fxState.placed { color: var(--green,var(--accent)) }
+.fxState.missing { color: var(--warn) }
+.fxExcerpt { font-weight: 400; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere }
+#fxDetail { padding: 18px; display: flex; flex-direction: column; gap: 12px }
+#fxDetail > * { flex: none }
+#fxDetail h2 { margin: 0; font-size: 19px }
+#fxDetail .source { font: 15px/1.55 Inter, "Segoe UI", sans-serif; color: var(--ink); margin: 0 }
+#fxDetail mark { background: var(--tint); color: var(--accent); border-radius: 3px; font-weight: 650 }
+.fxFile { grid-template-columns: minmax(0,1fr) auto; align-items: end }
+.fxFile select, .fxTools select, .fxTools input, .fxParams input[type=number] { width: 100%; min-width: 0 }
+.fxParams { grid-template-columns: repeat(3,minmax(0,1fr)) auto; align-items: end }
+#fxPlayer { width: 100%; height: 36px }
+.fxActions { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line) }
+.fxEmpty { margin: auto; text-align: center; color: var(--muted); max-width: 340px }
+.fxEmpty svg { width: 36px; height: 36px; color: var(--accent) }
+@media(max-width: 780px) {
+  .fxGrid { grid-template-columns: 1fr; grid-template-rows: 165px auto; height: auto }
+  #fxDetail { overflow: visible }
+  .fxTools, .fxParams { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .fxTools input { grid-column: 1/-1 }
+  .fxFile { grid-template-columns: minmax(0,1fr) }
+  #modal:has(#fxReview) > .pad { padding: 12px }
+}
