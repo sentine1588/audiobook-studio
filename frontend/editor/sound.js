@@ -5,7 +5,7 @@ const timecode=t=>clock(Math.round(t*1000)/1000)+'.'+String(Math.round(t*1000)%1
 const ms3=t=>Math.round(t*1000)/1000
 const sb=(k,label,ic,cl='small',extra='')=>`<button type="button" data-sx="${esc(k)}" class="${cl}" ${extra} title="${esc(label)}" aria-label="${esc(label)}">${(ic==='Minus'?'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>':icon(ic))}${cl.includes('icon')?'':esc(label)}</button>`
 function soundPage(){
- return title('Music & sound effects','Place sounds against spoken lines. Drag a cue to change its start.',picker()+btn('nav:master','Mastering','Disc3'))+
+ return title('Music & sound effects','Place sounds against spoken lines. Drag a cue to change its start.',btn('scanEffects','Scan for sound effects','ScanLine','primary')+picker()+btn('nav:master','Mastering','Disc3'))+
  '<section id="desk"><div class="card pad">Preparing narration…</div></section>'
 }
 function leaveDesk(){
@@ -315,7 +315,7 @@ function makeDesk(panel,chapter,base,ep,data,library){
  function draw(){
    if(!seconds){
      soundJump=null
-     panel.innerHTML=empty('Headphones','No narration available','Generate or approve some clips before placing sounds.',btn('nav:review','Audio review','Headphones'))
+     panel.innerHTML=empty('Headphones','No narration available','Scan the script for effects now. Generate or approve clips to open the timeline.',btn('nav:review','Audio review','Headphones'))
      return
    }
    panel.innerHTML=`<div class="stack">

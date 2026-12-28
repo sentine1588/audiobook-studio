@@ -177,6 +177,50 @@ def check_generation_refresh(page, book):
     assert tail.evaluate('el => el.scrollTop') == 0
 
 
+def check_sound_suggestions(page, root, base):
+    from tests.fixtures import tone
+    data = plan()
+    for chapter, text in [('1', 'The door slammed.'), ('2', 'Rain began falling.')]:
+        data['chapters'][chapter]['clips'][0].update(text=text, source=text)
+    tone(root / 'sound_effects' / 'Door_Slam_01.wav')
+    response = page.request.post(base + '/api/import', headers={'x-studio': 'local'},
+                                 multipart={'file': {'name': 'effects.json', 'mimeType': 'application/json',
+                                                     'buffer': json.dumps(data).encode()}})
+    pid = response.json()['id']
+    page.goto(base + '/studio/?book=' + pid)
+    page.get_by_role('link', name='Music & SFX', exact=True).click()
+    page.get_by_text('No narration available', exact=True).wait_for()
+    page.get_by_role('button', name='Scan for sound effects').click()
+    page.locator('#fxRows .fxRow').first.wait_for()
+    assert page.locator('#fxRows .fxRow').count() == 2
+    assert page.locator('#fxFile option:checked').inner_text() == 'Door_Slam_01.wav'
+    assert page.locator('#fxDetail mark').inner_text() == 'door slammed'
+    assert page.get_by_role('button', name='Preview with narration').is_disabled()
+    page.get_by_role('button', name='Accept & save').click()
+    page.locator('#fxDetail h2', has_text='Rain').wait_for()
+    assert page.get_by_role('button', name='Accept & save').is_disabled()
+    page.get_by_role('button', name='Reject', exact=True).click()
+    page.locator('#fxSummary', has_text='Rejected Rain').wait_for()
+    with page.expect_response('**/sound-suggestions'):
+        page.get_by_role('button', name='Rescan', exact=True).click()
+    page.locator('#fxReview:not([inert])').wait_for()
+    page.locator('#fxFilter').select_option('rejected')
+    page.get_by_role('button', name='Restore suggestion').click()
+    page.locator('#fxSummary', has_text='Restored Rain').wait_for()
+    page.locator('#fxFilter').select_option('missing')
+    tone(root / 'Rain.wav')
+    page.locator('#fxUpload').set_input_files(root / 'Rain.wav')
+    page.locator('#fxFile option:checked', has_text='Rain.wav').wait_for(state='attached')
+    assert page.get_by_role('button', name='Accept & save').is_enabled()
+    page.locator('#fxFilter').select_option('placed')
+    assert page.locator('#fxRows .fxRow').count() == 1
+    assert page.locator('#fxDetail h2').inner_text() == 'Door slam'
+    score = page.request.post(base + '/api/books/' + pid + '/sound/1', headers={'x-studio': 'local'}).json()
+    assert len(score['cues']) == 1 and score['cues'][0]['name'] == 'Door_Slam_01.wav'
+    page.keyboard.press('Escape')
+    page.locator('#modal').wait_for(state='hidden')
+
+
 def main(bundle):
     with tempfile.TemporaryDirectory(prefix='Studio é ') as path, sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -320,6 +364,7 @@ def main(bundle):
             page.get_by_role('button', name='Workspace settings').click()
             page.get_by_role('heading', name='Workspace defaults').wait_for()
             assert page.get_by_label('Qwen batch size').input_value() == '4'
+            check_sound_suggestions(page, root, base)
         assert not errors, errors
         browser.close()
         print('Desktop launch, import, editor, shutdown and restart passed')
