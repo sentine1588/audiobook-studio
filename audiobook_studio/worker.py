@@ -69,6 +69,64 @@ def adaptive(engine, hear, items, size, directory, check, commit):
         attempt(group)
         i += len(group)
 
+def generate_headings(b, nums, folder, job, check, stats):
+    from . import headings
+    vh = s.vhash(b)
+    voice = vh.get('narrator')
+    if not voice:
+        raise ValueError('Assign an available narrator in Voice Studio.')
+    cached = headings.ready(b, vh)
+    done = sum(n in cached for n in nums)
+    stats.update(total=len(nums), done=done, failed=0, failed_clips=[])
+    if done == len(nums):
+        print('All selected chapter announcements are verified.', flush=True)
+        return
+    check(phase='Loading Whisper', total=len(nums), done=done)
+    hear = book.recognizer('gpu')
+    ref = s.voice(b['cast']['narrator'])
+    if book.similarity(ref[1], hear(ref[0])) < 0.72:
+        raise ValueError('Check the reference transcript for narrator.')
+    engine = engine_for(b, {'narrator': ref})
+    try:
+        for n in nums:
+            if n in cached:
+                continue
+            text = headings.transcript(n)
+            item = dict(id=f'chapter-{n:02d}', role='narrator', text=text)
+            for attempt in range(3):
+                check(phase='Generating chapter announcement', chapter=n, current=item['id'])
+                path = folder / (item['id'] + '-' + s.uid() + '.wav')
+                result, data = engine.run(([item], [str(path)], int.from_bytes(os.urandom(4), 'big'), 60))
+                if result != 'ok':
+                    engine.close()
+                    print(f'Chapter {n}: {data}', flush=True)
+                    continue
+                row = data['rows'][0]
+                if row.get('reason') or row.get('id') != item['id'] or not path.is_file():
+                    continue
+                pcm = book.read_pcm(path)
+                seconds = len(pcm) / 2 / book.RATE
+                heard = hear(path) if seconds < 29 else ''
+                if not headings.verified(n, heard, seconds):
+                    print(f'Chapter {n}: announcement did not match number ({heard})', flush=True)
+                    continue
+                check(phase='Saving verified announcement', chapter=n)
+                meta = dict(ch=n, voice=voice, hash=book.digest(pcm), text=text, heard=heard, seconds=seconds,
+                            generation='studio-heading-v1', renderer=book.RENDERER, model=book.MODEL,
+                            attention=b['attention'], job=job['id'])
+                book.save_json(path.with_suffix('.json'), meta)
+                s.asset(b['id'], 'heading', path, f'Chapter {n} announcement', **meta)
+                print(f'Chapter {n}: announcement verified', flush=True)
+                break
+            else:
+                stats['failed'] += 1
+                stats['failed_clips'].append(item['id'])
+            stats['done'] += 1
+            check()
+    finally:
+        engine.close()
+
+
 def run_job(job, b, o, check, stats):
     from . import mix
     kind = job['kind']
@@ -81,6 +139,9 @@ def run_job(job, b, o, check, stats):
         return
     if kind != 'design':
         folder = s.output_dir(b, job)
+    if kind == 'headings':
+        generate_headings(b, nums, folder, job, check, stats)
+        return
     if kind in ('assemble', 'partial', 'preview', 'master'):
         o=dict(o,job=job['id'])
         @contextlib.contextmanager

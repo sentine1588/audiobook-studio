@@ -98,7 +98,10 @@ async function reviewEffects(){
        `<p>You rejected this suggestion.</p><div>${button('restore','Restore suggestion','RefreshCw')}</div>`:
        `<p>${esc(file?.name||'File unavailable')} · ${x.own?'Saved on the timeline':'An existing cue matches this line'}</p>
        <div class="row wrap">${x.ready?button('jump','Open timeline','AudioLines','primary'):''}
-       ${x.own?button('remove','Remove placement','Trash2'):''}</div>`)
+       ${x.own?button('remove','Remove placement','Trash2'):''}</div>
+       ${x.suggested_shift!=null&&Math.abs(x.suggested_shift-x.shift)>.0005?
+       `<p class="hint">Saved delay: ${ms3(x.shift)} s. Whisper estimates the phrase at ${ms3(x.suggested_shift)} s in the selected take.</p>
+       ${button('realign','Use word timing','RefreshCw','small')}`:''}`)
      return
    }
    const length=file?Math.min(120,ms3(file.length)):2
@@ -115,7 +118,7 @@ async function reviewEffects(){
        <div class="row wrap">${button('hear','Hear effect','Play','small')}
        ${button('preview','Preview with narration','Headphones','small',!x.ready)}</div>
        <audio controls hidden id="fxPlayer"></audio>`:''}
-     <p class="hint">${x.ready?'Delay is estimated from the words in this line. Check timing before saving.':'No selected narration yet. You can place the effect now and listen with speech after generation.'}</p>
+     <p class="hint">${x.timing==='whisper'?'Delay uses estimated Whisper word timing for the selected take. Check it by listening.':x.ready?'No reliable word timestamps are available; delay is an approximate position in this line. Check timing before saving.':'No selected narration yet. Place now and use word timing after generating narration.'}</p>
      <div class="between fxActions">${button('reject','Reject','X','ghost')}${button('accept','Accept &amp; save','Check','primary',!file)}</div>`
  }
  async function scan(){
@@ -124,6 +127,7 @@ async function reviewEffects(){
    for(const x of result.suggestions){
      const d=drafts.get(x.id)
      if(d&&(!d.asset||!result.files.some(f=>f.id===d.asset)))drafts.delete(x.id)
+     else if(d&&!d.manualShift)d.shift=x.shift
      if(x.id===selected?.id&&filter.value==='missing'&&x.asset)filter.value='pending'
    }
    render()
@@ -144,7 +148,8 @@ async function reviewEffects(){
    if(['accept','preview','hear'].includes(action)){
      const d=values(),a=result.files.find(file=>file.id===d.asset)
      if(!a)throw Error('Choose a recording.')
-     Object.assign(item,d,{sha:a.sha})
+     const {manualShift,...parameters}=d
+     Object.assign(item,parameters,{sha:a.sha})
      if(action!=='accept'){
        const player=$('#fxPlayer')
        stop()
@@ -159,6 +164,10 @@ async function reviewEffects(){
        return
      }
    }
+   if(action==='realign'){
+     if(!confirm('Replace the saved delay with the estimated Whisper phrase timing? Other cue settings will stay the same.'))return
+     item.take=x.take
+   }
    if(action==='remove'&&!confirm('Remove this saved effect, including any timeline adjustments?'))return
    const index=[...rows.children].findIndex(el=>el.dataset.pickFx===x.id)
    const next=rows.children[index+1]?.dataset.pickFx
@@ -168,12 +177,12 @@ async function reviewEffects(){
    if(action==='accept'){
      x.asset=item.asset;x.state='placed';x.own=true;x.shift=item.shift
    }else if(action==='reject')x.state='rejected'
-   else x.state='pending'
-   if(action==='remove'){
+   else if(action!=='realign')x.state='pending'
+   if(action==='remove'||action==='realign'){
      drafts.delete(x.id)
      await scan()
    }else render(next||x.id)
-   const verb={accept:'Saved',reject:'Rejected',restore:'Restored',remove:'Removed'}[action]
+   const verb={accept:'Saved',reject:'Rejected',restore:'Restored',remove:'Removed',realign:'Updated timing for'}[action]
    $('#fxSummary').textContent=verb+' '+x.name+' · '+$('#fxSummary').textContent
  }
  root.onclick=e=>{
@@ -199,7 +208,9 @@ async function reviewEffects(){
      showDetail()
    }else if(e.target.name){
      const el=e.target
-     draft(selected)[el.name]=el.type==='checkbox'?el.checked:+el.value
+     const d=draft(selected)
+     d[el.name]=el.type==='checkbox'?el.checked:+el.value
+     if(el.name==='shift')d.manualShift=true
      stop()
      $('#fxPlayer').hidden=true
    }

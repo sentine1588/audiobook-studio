@@ -3,7 +3,7 @@ import { Button } from "@react-spectrum/s2/Button"
 import { ToggleButton } from "@react-spectrum/s2/ToggleButton"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  Check, Cpu, Download, FolderOpen, LoaderCircle, Moon, RotateCcw,
+  Check, Cpu, Download, FolderOpen, HardDrive, LoaderCircle, Moon, RotateCcw,
   SlidersHorizontal, Sun, Trash2, X,
 } from "lucide-react"
 import { api, batchSizes, disk, folders, type Library, type SystemInfo } from "./api"
@@ -71,7 +71,49 @@ function General({ library }: { library?: Library }) {
       </div> : <p>This folder contains your books, recordings, and exports.</p>}
       <ErrorNotice error={folder.error} />
     </section>}
+    {library && <LibraryBackup />}
   </>
+}
+
+function LibraryBackup() {
+  const client = useQueryClient()
+  const backups = useQuery({ queryKey: ["backups"], queryFn: api.backups, retry: false })
+  const backup = useMutation({
+    mutationFn: api.backup,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["backups"] }),
+  })
+  const restore = useMutation({ mutationFn: api.restoreBackup })
+  const working = backup.isPending || restore.isPending
+  return <section className="panel stack">
+    <div className="between wrap"><h2>Library backup &amp; recovery</h2>
+      <Button variant="accent" isDisabled={working || !backups.data} onPress={() => {
+        restore.reset()
+        backup.mutate()
+      }}><HardDrive />Create verified backup</Button>
+    </div>
+    <p>Save all projects, voices, approved takes, original files and exports, including hidden library history. Pause or finish jobs and stop external renderers first. Models and the application are stored separately.</p>
+    {backups.data && <><small>Backup location (copy this folder to another drive for protection)</small><code>{backups.data.root}</code></>}
+    {working && <p role="status" className="row"><LoaderCircle className="spin" />{backup.isPending ? "Copying and verifying the entire library…" : "Verifying and restoring to a new folder…"}</p>}
+    <ErrorNotice error={backups.error || backup.error || restore.error} />
+    {backups.isError && <ActionButton onPress={() => backups.refetch()}>Retry</ActionButton>}
+    {backup.isSuccess && <p role="status" className="green">Verified backup complete · {backup.data.count} files · {disk(backup.data.bytes)}</p>}
+    {restore.isSuccess && <div role="status" className="stack">
+      <p className="green">Restored copy verified. Your current library has not changed.</p>
+      <code>{restore.data.path}</code>
+      <p>To open the restored library, close Studio, set the Windows user environment variable STUDIO_ROOT to this folder, and launch Studio again.</p>
+    </div>}
+    {backups.data?.backups.map(item => <div key={item.id} className="setting between wrap">
+      <div><h3>{new Date(item.created * 1000).toLocaleString()}</h3>
+        <small>{item.count} files · {disk(item.bytes)}</small><br/><small>{item.path}</small></div>
+      <ActionButton isDisabled={working} onPress={() => {
+        if (window.confirm("Restore a verified copy into a new folder? Your current library, recordings and backups will not be overwritten.")) {
+          backup.reset()
+          restore.mutate(item.id)
+        }
+      }}><RotateCcw />Restore copy</ActionButton>
+    </div>)}
+    {backups.data?.backups.length === 0 && <p>No completed backups yet.</p>}
+  </section>
 }
 
 function Trash({ library }: { library: Library }) {

@@ -40,12 +40,17 @@ def browser(base):
         page.keyboard.press('Escape')
         click('nav:overview')
         page.get_by_text('Needs review', exact=True).last.wait_for()
-        for i in (1, 2):
-            click('chapter:' + str(i))
-            page.locator('[data-clip="002-01"] p').click()
-            page.locator('[data-do^="approve:"]').first.click()
-            page.get_by_text('Take approved.', exact=False).wait_for()
-            click('nav:overview')
+        click('chapter:1')
+        click('qualityStart')
+        page.locator('#qualityQueue').get_by_text('2 issues remaining across the book', exact=False).wait_for()
+        page.locator('#inspect h2').filter(has_text='Clip 002-01').wait_for()
+        page.locator('[data-do^="approve:"]').first.click()
+        page.locator('#qualityQueue').get_by_text('Chapter 2 · 002-01', exact=False).wait_for()
+        assert page.locator('#chapter').input_value() == '2'
+        page.locator('[data-do^="approve:"]').first.click()
+        page.locator('#qualityQueue').get_by_text('No outstanding quality issues found', exact=True).wait_for()
+        click('qualityStop')
+        click('nav:overview')
         click('render')
         wait_for_job('render')
         click('nav:overview')
@@ -80,6 +85,30 @@ def browser(base):
         page.locator('#sxRender audio').wait_for(state='attached', timeout=45000)
         for v in ('voices', 'generate', 'script', 'review', 'pace', 'settings', 'overview'):
             click('nav:' + v)
+        # Use the production Voice Studio controls to move only selected
+        # references to a new project, then verify persistence after reload.
+        import json
+        from tests.fixtures import plan
+        imported = page.request.post(base + '/api/import', headers={'x-studio':'local'},
+                                     multipart={'file': {'name':'sequel.json','mimeType':'application/json',
+                                                         'buffer':json.dumps(plan()).encode()},
+                                                'title':'Sequel'})
+        assert imported.ok, imported.text()
+        sequel = imported.json()['id']
+        click('nav:library')
+        click('open:' + sequel)
+        click('nav:voices')
+        click('reuseCast')
+        page.locator('#chooseCast select').select_option('existing')
+        page.locator('#chooseCast button[type=submit]').click()
+        page.locator('#applyCast').wait_for()
+        page.locator('#applyCast input[value="iris"]').uncheck()
+        page.locator('#applyCast button[type=submit]').click()
+        page.get_by_text('2 voice assignments reused', exact=True).wait_for()
+        page.reload()
+        click('nav:voices')
+        data = page.request.get(base + '/api/books/' + sequel).json()
+        assert set(data['cast']) == {'narrator','rowan'}, data['cast']
         assert not errors, errors
         br.close()
         print('Browser workflow passed')

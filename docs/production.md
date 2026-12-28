@@ -12,6 +12,12 @@ Choose **Library → Import book** or drop one EPUB or JSON voice plan onto the 
 | Pasted text | Start each paragraph on a new line. The paste creates one chapter. Use **Add a chapter** in **Script** for the next one. |
 | [Studio voice plan](../examples/Night_Crossing.json) | A v1 JSON plan preserves speaker assignments. To link a Studio 1.2 plan to its recordings, follow the [migration guide](runbook.md#migrate-a-studio-12-library). |
 
+### Generate a full-cast script with ChatGPT (optional)
+
+For automatic speaker identification without downloading another model, open **Library → Import book → Generate a voice script with ChatGPT**. Attach a readable EPUB or PDF you have permission to process in ChatGPT, copy the included prompt, and request the whole book. If EPUB upload is unavailable, use a text-selectable PDF or UTF-8 manuscript text with chapter headings. For a sequel, supply the prior role roster or voice plan so the same characters keep their exact IDs. Download the resulting `Voice_Script.json` and import that JSON here. Follow the report for any unreadable pages or uncertain speakers, and review the assignments before generation.
+
+This is a manual handoff: using the prompt is optional, and Studio does not send books to ChatGPT or require an API key. PDF is not a direct Studio import format. You can still import EPUB or paste text and tag speakers yourself.
+
 In **Script**, check the speaker on each line. EPUB and pasted text start with provisional narrator assignments. Use **Confirm this chapter** after reviewing them.
 
 - **Split** a line where the speaker changes. You can choose different word boundaries for the original and spoken text. To merge lines, they must be adjacent and share a paragraph and role.
@@ -20,7 +26,7 @@ In **Script**, check the speaker on each line. EPUB and pasted text start with p
 
 ## Cast the book
 
-**Voice Studio** shares voice references across your library. Each book has its own cast.
+**Voice Studio** shares voice references across your library. Each book has its own cast. To reuse assignments from a previous book, choose **Reuse previous cast**, select a source book, review the exact role matches, and apply the selected references. Existing assignments are kept, unavailable references and unknown-speaker placeholders are skipped, and no audio is generated. Select optional pronunciation rules from the same source; conflicting rules and rules affecting approved audio are protected and skipped. Book revisions retain the previous cast.
 
 - **Design voice** fills **Audition text** with a line spoken by the selected character. Use **Try another** to cycle through up to five lines, or edit the text without changing the script. **Use script** restores the suggested line. Characters without dialogue get sample text. Describe the voice, accent, and delivery, then generate three to five readings to compare.
 - **Import reference** takes a clean recording you have permission to use and an exact transcript. Aim for 5–15 seconds. Trim in seconds, leaving the end at zero to use the rest of the file. The trimmed sample can be at most 29 seconds. Studio keeps the original upload.
@@ -32,6 +38,8 @@ Use **Test clone** to hear a new sentence before assigning a voice. Listen for l
 Select chapters in **Overview**. Search narrows the list while keeping your selection. **Select for review** selects chapters with flagged clips or speaker checks. The **Selection** panel shows the next action and job progress. **Generate missing** fills gaps and replaces invalid clips. The disk estimate assumes 2.5 words per second and excludes retries.
 
 Open **Audio review** to compare takes against the source and Whisper transcript. Filter by speaker or status, search by clip ID or text, or jump to a time on the speaker timeline. Flag issues as you listen.
+
+Choose **Review whole book** to move through flagged clips, rejected or failed takes and provisional speaker checks in chapter order. Approving a take or resolving the current issue advances to the next clip, even across chapter boundaries. If a separate flag or speaker check remains, resolve it or use Next issue to skip it for now. **Retry & next** queues a replacement without leaving review; queued items reappear if the retry fails. Use Refresh queue to review fresh recordings. Unstarted, unflagged clips remain in Generation; the queue does not regenerate them automatically.
 
 - To replace a reading, check its box and choose **Retry selected**. **Select visible** checks all clips matching the current filters. A failed retry leaves the earlier take available. Choose **Keep current performance** to resolve the failure if the earlier take sounds right.
 - To accept a transcript mismatch, listen to every word before choosing **Approve after listening**. **Accept exact alias** checks normalized words and duration.
@@ -60,7 +68,7 @@ Qwen uses CUDA, bfloat16, transcript-conditioned prompts per role, temperature 0
 
 ## Adjust pacing
 
-**Pacing** adds silence in milliseconds between clips. Change a book-wide rule or override a single transition. Clear an override to restore automatic timing. Pauses inside the recording remain audible. Choose **Assemble** to save a new chapter version with timing and gap files.
+**Pacing** adds silence in milliseconds between clips. Short dialogue attributions such as “Vera said” or “asked Dr. Vega” use the character role IDs in the current book and common speech tags, rather than a fixed list of characters. Change a book-wide rule or override a single transition. Clear an override to restore automatic timing. Pauses inside the recording remain audible. Pacing changes reuse the selected speech recordings, but update assembly and onward timing. Choose **Assemble** to save a new chapter version with timing and gap files.
 
 ## Music and sound effects
 
@@ -69,8 +77,8 @@ Qwen uses CUDA, bfloat16, transcript-conditioned prompts per role, temperature 0
 In **Music & SFX**, save any timeline edits, then choose **Scan for sound effects**. The scan runs locally across all chapters, even before you generate narration. It uses English phrases in narrator lines (`narrator`, `narration` and `narrator_…`) to identify actions such as a door slamming, a lightsaber igniting or rain starting. It can miss events or suggest a sound for a figurative description. Review the highlighted words in context.
 
 1. Search by effect or script text, or filter by chapter. **Matched** means a filename in your effects library fits the suggestion. Names such as `Door_Slam_01.wav` and `Lightsaber_Ignition.wav` help. For **Missing file**, choose an existing recording or **Import effect**. An import adds the file to the shared library.
-2. Listen with **Hear effect**. Set the delay from the start of the line, volume, duration and looping. If the line has a selected take, the initial delay is estimated from the position of the phrase in the line. **Preview with narration** plays up to 20 seconds of that take and the proposed effect. Without a take the delay starts at zero. Check the timing after generation.
-3. **Accept & save** immediately adds a cue to the line. The cue follows that line when pacing changes. Open **Placed** to jump to the timeline once narration is available. **Reject** hides the suggestion on future scans of that line. Use **Rejected** to restore it.
+2. Listen with **Hear effect**. Set the delay from the start of the line, volume, duration and looping. New narration stores optional word timestamps during verification using the existing Whisper model. If the selected take has matching timestamps for the highlighted phrase, the initial delay uses that estimated onset; older takes or uncertain matches fall back to a position-based estimate. **Preview with narration** plays up to 20 seconds of that take and the proposed effect. Without a take the delay starts at zero. Check the timing by listening after generation.
+3. **Accept & save** immediately adds a cue to the line. The cue follows that line when pacing changes. Open **Placed** to jump to the timeline once narration is available. When a new take provides word timing, **Use word timing** explicitly replaces the saved delay for a scanner-created cue on its original line while preserving other cue settings. Rescanning never moves an existing cue or changes a manually placed effect. **Reject** hides the suggestion on future scans of that line. Use **Rejected** to restore it.
 
 Scanning and previewing leave the script, saved cues and rendered audio unchanged. Rescanning recognizes previously accepted cues and matching manual placements. To hear everything together, use the chapter preview below.
 
@@ -108,7 +116,8 @@ Set the title, author, series, and JPEG or PNG cover in **Book settings**. Resol
 
 - Leave **Include placed sounds** on for timeline cues. Set both background tracks to **None** if you already placed all the music. For speech alone, also turn off placed sounds.
 - Select **Keep a separate dry WAV** for an additional unprocessed 24 kHz mono speech file.
-- Start with a 90-second preview. The defaults are −18 LUFS for speech, −30 LUFS for music, and a two-second chapter gap. Cached announcements enable a half-second gap. Ducking defaults to a 0.09 threshold, 2:1 ratio, 65 ms attack, and 700 ms release. Limiting and ducking can change final loudness.
+- To add spoken chapter numbers, assign a narrator in Voice Studio and select **Generate missing announcements** in Mastering. This separate job generates and verifies only missing or outdated announcements for the export range; existing story takes are not replaced. The verified announcements can be played individually. Check **Include spoken chapter announcements** to include them, or uncheck it to export without announcements. Changing narrator or attention settings invalidates incompatible announcements; the older audio remains on disk. Use **Generate preview chapter announcement** if the preview covers a chapter outside the selected export range.
+- Start with a 90-second preview. The defaults are −18 LUFS for speech, −30 LUFS for music, and a two-second chapter gap. Spoken announcements use a half-second chapter gap by default and a fixed half-second pause before the story. Ducking defaults to a 0.09 threshold, 2:1 ratio, 65 ms attack, and 700 ms release. Limiting and ducking can change final loudness.
 
 ## Manage your library
 

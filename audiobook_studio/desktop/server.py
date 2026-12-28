@@ -8,7 +8,7 @@ import threading
 import uvicorn
 from fastapi import HTTPException
 
-from .. import store
+from .. import store, backup
 from ..app import app, Model, workspace_ready
 from . import gpu_setup
 
@@ -34,7 +34,7 @@ def start_setup(options: Setup):
 
 
 def busy():
-    return gpu_setup.running() or bool(store.query(
+    return backup.busy.is_set() or gpu_setup.running() or bool(store.query(
         "select 1 from jobs where state in ('queued','running','pausing','stopping') limit 1"
     ))
 

@@ -7,7 +7,7 @@ import { ErrorNotice, Loading, libraryUrl, projectUrl } from "./common"
 
 const kinds: Record<string, string> = {
   render: "Generate speech", assemble: "Assemble chapters", partial: "Build playback", scan: "Scan recordings",
-  benchmark: "Benchmark", master: "Master export", preview: "Mix preview", design: "Voice design", clone: "Test clone",
+  headings: "Chapter announcements", benchmark: "Benchmark", master: "Master export", preview: "Mix preview", design: "Voice design", clone: "Test clone",
 }
 const controls = { pause: Pause, resume: Play, cancel: Square }
 

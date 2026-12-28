@@ -1,7 +1,7 @@
 """Verified sample-accurate chapter assembly and versioned mastering."""
 import json, wave, shutil, tempfile
 from . import store as s
-from . import soundtrack
+from . import soundtrack, headings
 from pathlib import Path
 from .engine import mastering, speech as book
 from .paths import EXAMPLES
@@ -194,7 +194,7 @@ def build(b, o, kind, folder, check, publish):
         check(done=len(nums))
         return
     preview = kind == 'preview'
-    heads = {a['meta']['ch']: a for a in s.assets(pid, 'heading')}
+    heads = headings.require(b, nums, vh) if o['headings'] else {}
     with tempfile.TemporaryDirectory(dir=folder) as d:
         temp = Path(d)
         dry = temp / 'speech.s16le'
@@ -206,9 +206,7 @@ def build(b, o, kind, folder, check, publish):
                 check(phase='Assembling speech', chapter=n, done=i, total=len(nums))
                 start = total
                 if o['headings']:
-                    h = heads.get(n)
-                    if not h or h['meta']['voice'] != vh.get('narrator'):
-                        raise ValueError(f'No matching verified announcement for chapter {n}.')
+                    h = heads[n]
                     data = book.read_pcm(s.safe(h['path']))
                     if book.digest(data) != h['meta']['hash']:
                         raise ValueError('Announcement changed.')
