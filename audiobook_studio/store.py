@@ -50,7 +50,7 @@ def reference_dir(name, version=None):
     return fresh_dir(ROOT / 'voices' / label_path(name), version or 'ref-' + uid()[:10])
 
 def output_dir(b, job):
-    group = {'render':'takes', 'assemble':'chapters', 'partial':'playback',
+    group = {'render':'takes', 'headings':'announcements', 'assemble':'chapters', 'partial':'playback',
              'preview':'preview', 'master':'master', 'clone':'test', 'benchmark':'benchmark'}
     return fresh_dir(ROOT / 'output' / label_path(b['title']),
                      f"{group[job['kind']]}-{job['id']:04d}")
@@ -63,10 +63,12 @@ RENDERER = book.RENDERER
 RATE = book.RATE
 GAPS = {'within a sentence': 55, 'dialogue to attribution': 75, 'attribution to resumed dialogue': 75, 'sentence or ordinary transition': 150, 'speaker change': 200, 'question response': 250, 'new narration paragraph': 250, 'interruption': 50}
 
-def transition(b, n, items, i):
+def transition(b, n, items, i, tag=None):
     if not i:
         return (0, 'opening')
-    ms, why = pacing.transition(items, i)
+    if tag is None:
+        tag = pacing.tag_pattern(tuple(roles(b)))
+    ms, why = pacing.transition(items, i, tag)
     rule = {'different speaker after attribution': 'speaker change', 'question response after attribution': 'question response'}.get(why, why)
     k = str(n) + '/' + items[i]['id']
     return (b['overrides'][k], 'manual') if k in b['overrides'] else (b['gaps'].get(rule, ms), why)
@@ -409,6 +411,68 @@ def voices():
         out.append(dict(x, meta=json.loads(x['meta']), available=ok))
     return out
 
+def cast_matches(target, source):
+    """Preview exact role matches from a user-selected book, never replacing cast."""
+    if target['id'] == source['id']:
+        raise ValueError('Choose a different source book.')
+    available = {v['id']: v for v in voices()}
+    counts = {}
+    for chapter in target['chapters'].values():
+        for clip in chapter['clips']:
+            if not silent(clip):
+                role_id = clip['role']
+                counts[role_id] = counts.get(role_id, 0) + 1
+    rows = []
+    for r in roles(target):
+        vid = source['cast'].get(r)
+        ref = available.get(vid)
+        if target['cast'].get(r):
+            state = 'assigned'
+        elif r == 'unknown_speaker' or r.startswith('unknown_speaker_') or not vid:
+            state = 'unmatched'
+        elif not ref or not ref['available']:
+            state = 'unavailable'
+        else:
+            state = 'match'
+        rows.append(dict(role=r, voice=vid or '', name=ref['name'] if ref else '',
+                         state=state, clips=counts.get(r, 0)))
+    return rows
+
+
+def pronunciation_matches(target, source):
+    """Preview only substitutions that preserve currently selected audio and existing rules."""
+    if target['id'] == source['id']:
+        raise ValueError('Choose a different source book.')
+    protected = {(n, row['id']) for n, rows in status(target).items()
+                 for row in rows if row['take']}
+    existing = {tuple(pair) for pair in target.get('rules', [])}
+    rows = []
+    for i, (find, replace) in enumerate(source.get('rules', [])):
+        pattern = re.compile(r'(?<!\w)' + re.escape(find) + r'(?!\w)')
+        affected = [(n, x['id']) for n, chapter in target['chapters'].items()
+                    for x in chapter['clips'] if pattern.sub(lambda _: replace, x['text']) != x['text']]
+        if (find, replace) in existing:
+            state = 'existing'
+        elif any(a == find and z != replace for a, z in existing):
+            state = 'conflict'
+        elif not affected:
+            state = 'absent'
+        elif any(key in protected for key in affected):
+            state = 'protected'
+        else:
+            state = 'match'
+        rows.append(dict(index=i, find=find, replace=replace, state=state))
+    return rows
+
+
+def apply_pronunciation(book, find, replace):
+    pattern = re.compile(r'(?<!\w)' + re.escape(find) + r'(?!\w)')
+    for chapter in book['chapters'].values():
+        for clip in chapter['clips']:
+            clip['text'] = pattern.sub(lambda _: replace, clip['text'])
+    book['rules'].append([find, replace])
+
+
 def vhash(b):
     byid = {x['id']: x['hash'] for x in voices() if x['available']}
     return {r: byid.get(v) for r, v in b['cast'].items()}
@@ -474,6 +538,7 @@ def status(b, n=None, vh=None):
     for t in allrows:
         idx.setdefault(t['key'], []).append(t)
     result = {}
+    tag = pacing.tag_pattern(tuple(roles(b)))
     for ch in [str(n)] if n else b['chapters']:
         xs = clips(b, ch)
         rows = []
@@ -484,7 +549,7 @@ def status(b, n=None, vh=None):
             winner = next((t for t in ts
                            if (t['chosen'] or (t['choice'] is None and t['accepted']))
                            and valid(t)), None)
-            gap, why = transition(b, ch, xs, i)
+            gap, why = transition(b, ch, xs, i, tag)
             flag = b['flags'].get(ch + '/' + x['id'], '')
             meta = json.loads(winner['meta']) if winner else {}
             rows.append(dict(x, ms=gap, why=why, take_job=meta.get('job'), replacement_failed=bool(winner and any((not t['accepted'] and t['id'] > winner['id'] and (t['origin'] == 'studio') and (t['at'] > max(winner['at'], winner['decision'] or 0)) for t in ts))), take=winner and winner['id'], heard=meta.get('heard', ''), status='verified' if winner else 'review' if ts else 'missing', flag=flag, inferred=b['inferred'] and ch + '/' + x['id'] not in b['reviewed'], path=winner and winner['path'], hash=winner and winner['hash']))
@@ -690,15 +755,44 @@ def edit(b, n, op, data):
         b['cast'][r] = v
         if r not in b.setdefault('assigned', []):
             b['assigned'].append(r)
+    elif op == 'reuse_cast':
+        source = load(data.get('source', ''))
+        if source['rev'] != data.get('source_rev'):
+            raise ValueError('Source book changed. Preview the cast again.')
+        selected = data.get('roles', [])
+        rules = data.get('rules', [])
+        if (not isinstance(selected, list) or not isinstance(rules, list) or
+                not (selected or rules) or
+                any(not isinstance(r, str) for r in selected) or
+                any(type(i) is not int for i in rules) or
+                len(set(selected)) != len(selected) or len(set(rules)) != len(rules)):
+            raise ValueError('Select at least one matching role or pronunciation.')
+        matches = {row['role']: row['voice'] for row in cast_matches(b, source)
+                   if row['state'] == 'match'}
+        if not set(selected).issubset(matches):
+            raise ValueError('A selected reference is no longer available or the role is already assigned. Preview again.')
+        for r in selected:
+            voice(matches[r])
+        eligible = {row['index'] for row in pronunciation_matches(b, source)
+                    if row['state'] == 'match'} if rules else set()
+        if not set(rules).issubset(eligible):
+            raise ValueError('A pronunciation conflicts or affects approved audio. Preview again.')
+        # Preserve source rule order. Re-check after each substitution so cascading
+        # rules cannot silently affect a protected clip or an existing spelling.
+        for i in sorted(rules):
+            match = next(row for row in pronunciation_matches(b, source) if row['index'] == i)
+            if match['state'] != 'match':
+                raise ValueError('Selected pronunciations conflict after combining. Apply separately.')
+            apply_pronunciation(b, match['find'], match['replace'])
+        for r in selected:
+            b['cast'][r] = matches[r]
+            if r not in b.setdefault('assigned', []):
+                b['assigned'].append(r)
     elif op == 'rule':
         a, z = (data['find'].strip(), data['replace'].strip())
         if not a or not z:
             raise ValueError('Enter both spellings.')
-        pat = re.compile('(?<!\\w)' + re.escape(a) + '(?!\\w)')
-        for chapter_data in b['chapters'].values():
-            for x in chapter_data['clips']:
-                x['text'] = pat.sub(lambda _: z, x['text'])
-        b['rules'].append([a, z])
+        apply_pronunciation(b, a, z)
     elif op == 'pace':
         for name, value in data['values'].items():
             if name not in GAPS or not 0 <= int(value) <= 5000:

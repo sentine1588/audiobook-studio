@@ -2,6 +2,7 @@
 import difflib
 import hashlib
 import json
+import math
 import multiprocessing as mp
 import os
 from pathlib import Path
@@ -230,7 +231,10 @@ def recognizer(device='gpu'):
         raise RuntimeError(f'Unexpected Whisper device {actual}')
     print('Whisper ready on', torch.cuda.get_device_name(0) if gpu else 'CPU', actual, flush=True)
 
-    def hear(p):
+    timing_available = True
+
+    def recognize(p, timestamps=False):
+        nonlocal timing_available
         raw = subprocess.check_output(
             ['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', str(p),
              '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
@@ -239,10 +243,47 @@ def recognizer(device='gpu'):
         audio = np.frombuffer(raw, dtype='<f4').copy()
         if len(audio) > 30*16000:
             raise ValueError(f'{p} exceeds 30 seconds')
+        duration = len(audio)/16000
+        lead = 0
         if len(audio) < 32000:
+            lead = .2
             audio = np.pad(audio, (3200, 32000-len(audio)))
-        return asr(audio, generate_kwargs={'do_sample': False})['text'].strip()
+        if timestamps and timing_available:
+            try:
+                result = asr(audio, return_timestamps='word', generate_kwargs={'do_sample': False})
+                return result['text'].strip(), word_times(result.get('chunks', []), duration, lead)
+            except (ValueError, RuntimeError, TypeError, KeyError, NotImplementedError):
+                # Timing is optional. Older model runtimes may support only
+                # transcript output; keep generation verification usable.
+                timing_available = False
+                print('Whisper word timing unavailable; using transcript only for this job.', flush=True)
+        return asr(audio, generate_kwargs={'do_sample': False})['text'].strip(), []
+
+    def hear(p):
+        return recognize(p)[0]
+
+    hear.with_word_times = lambda p: recognize(p, timestamps=True)
     return hear
+
+
+def word_times(chunks, duration, lead=0):
+    """Convert optional Whisper word chunks to bounded take-local offsets."""
+    words = []
+    for chunk in chunks[:256]:
+        try:
+            text = chunk['text'].strip()
+            start, end = chunk['timestamp']
+            if not text or len(text) > 120 or not all(math.isfinite(x) for x in (start, end)):
+                continue
+            if end <= lead or start >= duration + lead or end <= start:
+                continue
+            start, end = max(0, start-lead), min(duration, end-lead)
+            if words and start < words[-1]['start']:
+                return []
+            words.append(dict(word=text, start=round(start, 3), end=round(end, 3)))
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+    return words
 
 
 def similarity(expected, actual):

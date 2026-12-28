@@ -220,6 +220,52 @@ def check_sound_suggestions(page, root, base):
     page.keyboard.press('Escape')
     page.locator('#modal').wait_for(state='hidden')
 
+    # Record one synthetic take with per-word timestamps through the same
+    # store as the generation worker. No CUDA or model download is needed.
+    fixture = '''
+import sys
+from audiobook_studio import store as s
+from tests.fixtures import tone
+b = s.load(sys.argv[1])
+clip = s.clips(b, 1)[0]
+p = s.ROOT/'word-timing-fixture.wav'
+tone(p, 1.4)
+words = [dict(word='The',start=.01,end=.1),dict(word='door',start=.7,end=.8),
+         dict(word='slammed',start=.9,end=1.2)]
+s.record(b, 1, clip, s.vhash(b), p, dict(word_times=words), accepted=True)
+'''
+    subprocess.run([sys.executable, '-c', fixture, pid],
+                   env=dict(os.environ, STUDIO_ROOT=str(root)), check=True, cwd=ROOT)
+    page.reload()
+    page.get_by_role('button', name='Scan for sound effects').click()
+    page.locator('#fxRows .fxRow').first.wait_for()
+    page.locator('#fxFilter').select_option('placed')
+    page.get_by_text('Saved delay: 0 s.', exact=False).wait_for()
+    assert '0.7' in page.locator('#fxDetail').inner_text()
+    # Rescan never silently changes an existing cue; explicit confirmation does.
+    score = page.request.post(base + '/api/books/' + pid + '/sound/1', headers={'x-studio': 'local'}).json()
+    assert score['cues'][0]['shift'] == 0
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='Use word timing').click()
+    page.locator('#fxSummary', has_text='Updated timing for Door slam').wait_for()
+    score = page.request.post(base + '/api/books/' + pid + '/sound/1', headers={'x-studio': 'local'}).json()
+    assert score['cues'][0]['shift'] == .7
+    page.keyboard.press('Escape')
+    page.locator('#modal').wait_for(state='hidden')
+
+
+def check_backup_settings(page, root):
+    page.get_by_role('button', name='Create verified backup').click()
+    page.get_by_text('Verified backup complete', exact=False).wait_for(timeout=60000)
+    page.once('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='Restore copy').click()
+    page.get_by_text('Restored copy verified.', exact=False).wait_for(timeout=60000)
+    # UI creates a different library root; never alters the open library.
+    backups = list(root.with_name(root.name + '-backups').glob('*/manifest.json'))
+    restored = list(root.parent.glob(root.name + '-restored-*/.audiobook-studio/index.sqlite'))
+    assert len(backups) == len(restored) == 1
+    assert (root / '.audiobook-studio/index.sqlite').is_file()
+
 
 def main(bundle):
     with tempfile.TemporaryDirectory(prefix='Studio é ') as path, sync_playwright() as pw:
@@ -232,7 +278,7 @@ def main(bundle):
         page.on('pageerror', lambda err: errors.append(err.stack or str(err)))
         # Exercise the same cancellable event used by the native close handler.
         may_close = "window.dispatchEvent(new Event('beforeunload', {cancelable: true}))"
-        root = Path(path)
+        root = Path(path) / "Library"
         with desktop(root, bundle) as base:
             page.goto(base + '/studio/')
             page.get_by_role('link', name='Settings', exact=True).click()
@@ -242,10 +288,19 @@ def main(bundle):
             page.locator('html:not(.light)').wait_for()
             page.get_by_label('Qwen batch size').select_option('4')
             page.locator('#default-batch option[value="4"]:checked').wait_for(state='attached')
+            check_backup_settings(page, root)
             page.get_by_role('link', name='System & GPU', exact=True).click()
             page.get_by_role('heading', name='Environment', exact=False).wait_for()
             page.get_by_role('navigation', name='Workspace').get_by_text('Library').click()
             page.get_by_role('button', name='Import book').click()
+            page.get_by_text('Generate a voice script with ChatGPT', exact=True).click()
+            prompt = page.get_by_label('ChatGPT prompt')
+            assert 'ENTIRE book' in prompt.input_value()
+            assert 'schema_version' in prompt.input_value()
+            page.get_by_role('button', name='Copy prompt').click()
+            page.get_by_text('Prompt copied.', exact=True).or_(page.get_by_text('Prompt selected. Press Ctrl+C to copy.', exact=True)).wait_for()
+            assert page.get_by_role('dialog').is_visible()
+            assert not page.request.get(base + '/api/library').json()['books']
             page.get_by_role('dialog').get_by_role('button', name='Paste text').click()
             page.get_by_label('Book title').fill('Le café')
             page.get_by_label('Manuscript').fill('A new day began.')
@@ -307,6 +362,15 @@ def main(bundle):
             assert page.locator('.chapter').count() == 1
             page.get_by_role('link', name='Mastering', exact=True).click()
             assert page.locator('[name=range]').input_value() == 'selected'
+            page.get_by_text('Assign a narrator in Voice Studio to generate announcements.').wait_for()
+            assert page.get_by_role('button', name='Generate missing announcements').is_disabled()
+            spoken = page.get_by_label('Include spoken chapter announcements')
+            spoken.check()
+            assert page.locator('[name=gap]').input_value() == '0.5'
+            page.get_by_role('button', name='Export audiobook').click()
+            page.get_by_text('Assign a narrator in Voice Studio or uncheck spoken chapter announcements.', exact=True).wait_for()
+            spoken.uncheck()
+            assert page.locator('[name=gap]').input_value() == '2'
             with page.expect_request(lambda r: r.url == book + '/jobs') as req:
                 page.get_by_role('button', name='Export audiobook').click()
             assert req.value.post_data_json['chapters'] == [2]

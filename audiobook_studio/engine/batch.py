@@ -119,14 +119,20 @@ def evaluate(engine, group, paths, hear, timeout):
             raise RuntimeError("Unexpected clip order returned by batch worker")
         sec, heard = row["seconds"], ""
         t = time.perf_counter()
+        timed_words = []
         if not row.get("reason") and 0 < sec < 29:
-            heard = hear(p)
+            timed = getattr(hear, "with_word_times", None)
+            if callable(timed):
+                heard, timed_words = timed(p)
+            else:
+                heard = hear(p)
         verify = time.perf_counter()-t
         stats["verification_seconds"] += verify
         reason = row.get("reason") or book.grade(x, sec, heard)
         rows.append(dict(item=x, seed=seed, batch_size=len(group), seconds=sec,
                          heard=heard, reason=reason, take=p.name,
-                         elapsed=elapsed, verification_seconds=verify))
+                         elapsed=elapsed, verification_seconds=verify,
+                         word_times=timed_words))
     return rows, stats
 
 

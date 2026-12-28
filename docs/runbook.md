@@ -6,6 +6,14 @@
 2. Run the installer under your Windows account. Launch **Audiobook Studio** from Start. Check the project folder under **Settings → General**. The default is `%USERPROFILE%\audiobook-project`. To use another folder, set `STUDIO_ROOT` in Windows user environment variables before launching.
 3. Import a book or open a project from **Library**. Editing, playback, assembly and mastering use the bundled runtime and media tools.
 
+## Back up or restore a library
+
+In **Settings → General → Library backup & recovery**, pause or finish active jobs and stop any external renderer, then choose **Create verified backup**. Keep Studio open until verification completes. The snapshot contains the complete library, including the SQLite index (with committed WAL contents), originals, references, selected takes, approval history and exports. Live lock files and SQLite sidecars are not copied. The operation never replaces production files; linked folders are rejected. Allow enough free disk space for the whole library.
+
+The backup appears in a sibling `<library>-backups` folder. Copy that folder to another drive to protect against drive failure. Return an intact backup folder to this location to restore it. **Restore copy** verifies the index and file hashes, copies to a new sibling `<library>-restored-…` folder, and reports the path. It never overwrites the active library. Close Studio, set `STUDIO_ROOT` to the reported path using Windows user environment variables, then restart. Move back to the original root by restoring its environment variable. Models and application files are managed separately.
+
+The Windows installer smoke test accepts a published baseline installer and installs the candidate over the same disposable application directory to verify the selected take, cast, project revision and mastered audio survive. A run without a previous installer tests same-build reinstall only.
+
 ## Migrate a Studio 1.2 library
 
 Close Studio and any separate renderers before copying. Keep an intact backup. Copy the library to a separate Windows folder, including `.audiobook-studio`, books, scripts, voices, music, sound effects, output and any original root-level voice plan. Preserve relative paths. The old Python environment and application files are unnecessary.

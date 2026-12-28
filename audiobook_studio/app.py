@@ -1,5 +1,5 @@
 """Audiobook Studio • local API and durable single-consumer queue."""
-import contextlib, threading, os, sys, subprocess, shutil, json, zipfile, io, re, importlib.util
+import asyncio, contextlib, threading, os, sys, subprocess, shutil, json, zipfile, io, re, importlib.util
 from importlib.machinery import PathFinder
 from typing import Literal
 from pathlib import Path
@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 from . import store as s
 from .engine.studio_platform import lock_exclusive, physical_memory, CONSOLE_FLAGS
-from . import soundtrack as sound, effects
+from . import soundtrack as sound, effects, headings, backup
 from .paths import EDITOR, SERVICE_ROOT, WORKSPACE
 import tempfile
 import logging
@@ -132,6 +132,7 @@ async def lifespan(app):
     with s.safe(s.HOME / 'server.lock').open('a') as f:
         lock_exclusive(f)
         s.init()
+        app.state.write_lock = asyncio.Lock()
         recover()
         stop = threading.Event()
         thread = threading.Thread(target=consume, args=(stop,), daemon=True)
@@ -154,7 +155,17 @@ async def local(req: Request, call_next):
     if int(req.headers.get('content-length', '0')) > 512 * 1024 * 1024:
         return JSONResponse({'detail': 'File exceeds 512 MB'}, 413)
     try:
-        res = await call_next(req)
+        # Backup/restore is a local maintenance operation. Serialize writes so
+        # no new job, upload or metadata mutation can enter while copying.
+        if req.method == 'POST' and backup.busy.is_set():
+            return JSONResponse({'detail': 'Library backup or restore in progress.'}, 409)
+        if req.method == 'POST' and hasattr(app.state, 'write_lock'):
+            async with app.state.write_lock:
+                res = await call_next(req)
+        elif backup.busy.is_set() and re.fullmatch(r'/api/books/[^/]+', req.url.path):
+            return JSONResponse({'detail': 'Library backup or restore in progress.'}, 409)
+        else:
+            res = await call_next(req)
     except (ValueError, KeyError, AttributeError, TypeError, IndexError, OSError, zipfile.BadZipFile, s.ET.ParseError, s.wave.Error, subprocess.SubprocessError) as e:
         return JSONResponse({'detail': str(e) or 'Invalid file or option'}, 400)
     res.headers['X-Content-Type-Options'] = 'nosniff'
@@ -200,7 +211,7 @@ def save_preferences(change: Preferences):
 
 
 class Job(Model):
-    kind: Literal['scan', 'render', 'benchmark', 'design', 'clone', 'partial', 'assemble', 'preview', 'master']
+    kind: Literal['scan', 'render', 'benchmark', 'design', 'clone', 'partial', 'assemble', 'preview', 'master', 'headings']
     chapters: list[int] = []
     ids: list[str] = []
     batch: Literal[0, 1, 2, 4, 8] = 8
@@ -232,7 +243,7 @@ class Job(Model):
 class Edit(Model):
     rev: int
     chapter: int
-    op: Literal['edit', 'merge', 'split', 'review', 'cast', 'rule', 'gap', 'pace', 'settings', 'flag', 'append', 'restore']
+    op: Literal['edit', 'merge', 'split', 'review', 'cast', 'reuse_cast', 'rule', 'gap', 'pace', 'settings', 'flag', 'append', 'restore']
     data: dict
 
 class Approve(Model):
@@ -258,6 +269,12 @@ def enqueue(pid: str, j: Job):
     if set(map(str, j.chapters)) - set(b['chapters']):
         raise ValueError('Unknown chapter.')
     opts['chapters'] = [int(n) for n in b['chapters'] if int(n) in j.chapters]
+    if j.kind == 'headings' and not s.vhash(b).get('narrator'):
+        raise ValueError('Assign an available narrator in Voice Studio before generating chapter announcements.')
+    if j.kind in ('preview', 'master') and j.headings:
+        headings.require(b, opts['chapters'])
+        if 'gap' not in j.model_fields_set:
+            opts['gap'] = 0.5
     if j.ids and (len(j.chapters) != 1 or set(j.ids) - {x['id'] for x in s.clips(b, j.chapters[0])}):
         raise ValueError('Invalid selection.')
     if j.kind == 'scan' and busy(pid) or s.query("select id from jobs where p=? and kind='scan' and state in ('queued','running')", pid):
@@ -421,6 +438,28 @@ def library():
                 defaults=s.GAPS, explorer=bool(shutil.which('explorer.exe')))
 
 
+@app.get('/api/backups')
+def list_backups():
+    return backup.list_backups()
+
+
+@app.post('/api/backups')
+def create_backup():
+    return backup.create()
+
+
+class RestoreBackup(Model):
+    id: str
+    confirm: bool = False
+
+
+@app.post('/api/backups/restore')
+def restore_backup(options: RestoreBackup):
+    if not options.confirm:
+        raise ValueError('Confirm restoring a copy to a new folder.')
+    return backup.restore(options.id)
+
+
 @app.post('/api/books/{pid}/trash')
 def trash_project(pid: str):
     # Serialize with job enqueue and resume. Media, history and choices stay intact.
@@ -534,6 +573,7 @@ def dashboard(pid: str):
     b['roles'] = s.roles(b)
     b['speakerColors'] = s.speaker_colors(b['roles'])
     b['auditionLines'] = audition_lines(rs)
+    b['chapterHeadings'] = dict(narrator=bool(hashes.get('narrator')), ready={n:a['id'] for n,a in headings.ready(b, hashes).items()})
     b['chapters'] = chapters
     b.pop('reviewed')
     b['assets'] = [dict(x, meta={k: v for k, v in x['meta'].items() if k != 'markers'}) for x in s.assets(pid)]
@@ -549,6 +589,27 @@ def plan(pid: str):
 @app.get('/api/books/{pid}/chapters/{n}')
 def getchapter(pid: str, n: int):
     return s.status(s.load(pid), n)[str(n)]
+
+@app.get('/api/books/{pid}/quality-review')
+def quality_review(pid: str):
+    """Return actionable issues in manuscript order, without changing the cast or takes."""
+    b = s.load(pid)
+    result = []
+    for n, rows in sorted(s.status(b).items(), key=lambda entry: int(entry[0])):
+        for x in rows:
+            reasons = []
+            if x['flag']:
+                reasons.append('Flagged')
+            if x['replacement_failed']:
+                reasons.append('Replacement failed')
+            if x['status'] == 'review':
+                reasons.append('Needs a valid take')
+            if x['inferred']:
+                reasons.append('Check speaker')
+            if reasons:
+                result.append(dict(chapter=int(n), clip=x['id'], reasons=reasons))
+    return dict(rev=b['rev'], issues=result)
+
 
 @app.get('/api/books/{pid}/takes/{n}/{ident}')
 def takes(pid: str, n: int, ident: str):
@@ -579,6 +640,14 @@ def approve(pid: str, a: Approve):
             raise ValueError('Transcript or duration differs.')
     s.approval(b, a.chapter, a.take, a.mode)
     return True
+
+@app.get('/api/books/{pid}/cast-matches')
+def cast_matches(pid: str, source: str):
+    target = s.load(pid)
+    previous = s.load(source)
+    return dict(source_rev=previous['rev'], target_rev=target['rev'],
+                rows=s.cast_matches(target, previous), rules=s.pronunciation_matches(target, previous))
+
 
 @app.post('/api/books/{pid}/edit')
 def edit(pid: str, e: Edit):
@@ -682,6 +751,7 @@ class EffectReview(Model):
     shift: float = Field(0, ge=0, le=60)
     duration: float = Field(2, ge=.001, le=120)
     loop: bool = False
+    take: int | None = None
 
 
 @app.post('/api/books/{pid}/sound-suggestions')
@@ -690,7 +760,7 @@ def scan_effects(pid: str):
 
 
 @app.post('/api/books/{pid}/sound-suggestions/{action}')
-def review_effect(pid: str, action: Literal['accept', 'reject', 'restore', 'preview', 'remove'],
+def review_effect(pid: str, action: Literal['accept', 'reject', 'restore', 'preview', 'remove', 'realign'],
                   item: EffectReview):
     b = s.load(pid)
     if b['rev'] != item.rev:
@@ -704,7 +774,15 @@ def review_effect(pid: str, action: Literal['accept', 'reject', 'restore', 'prev
     cues = b.get('soundtrack', {}).get(n, [])
     placed = next((c for c in cues if c['id'] == item.id), None)
     rejected = set(b.get('rejected_sfx', []))
-    if action == 'remove':
+    if action == 'realign':
+        if not placed or placed['kind'] != 'sfx' or placed['clip'] != item.clip:
+            raise ValueError('Only scanner-owned cues on the original line can realign.')
+        row = next(x for x in s.status(b, item.chapter)[n] if x['id'] == item.clip)
+        timing = effects.timing_for_take(event, row)
+        if timing['timing'] != 'whisper' or timing['take'] != item.take:
+            raise ValueError('The selected take or word timing changed. Rescan first.')
+        placed['shift'] = timing['shift']
+    elif action == 'remove':
         if not placed or placed['kind'] != 'sfx':
             raise ValueError('No placement from this suggestion exists.')
         cues.remove(placed)

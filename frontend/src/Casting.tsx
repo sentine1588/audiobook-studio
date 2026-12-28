@@ -108,8 +108,15 @@ function Reference({ draft, change, fail }: {
     if (audio.length > 1 || txt.length > 1 || audio.length + txt.length !== files.length)
       return fail(Error("Choose one supported recording and an optional TXT transcript."))
     const patch: Partial<Draft> = {}
-    if (audio[0]) patch.file = audio[0]
+    if (audio[0]) {
+      if (draft.file && draft.file !== audio[0] && !txt[0] && draft.transcript) {
+        if (!window.confirm("Replace the recording and clear its transcript?")) return
+        patch.transcript = ""
+      }
+      patch.file = audio[0]
+    }
     if (txt[0]) {
+      if (draft.transcript && !window.confirm("Replace the current reference transcript?")) return
       if (txt[0].size > 40000) return fail(Error("Choose a short reference transcript."))
       patch.transcript = (await txt[0].text()).trim()
       if (patch.transcript.length > 10000) return fail(Error("Use up to 10000 characters."))

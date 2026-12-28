@@ -86,6 +86,17 @@ dialog {
 dialog::backdrop { background: #0009 }
 .import > div { width: 100% }
 .import textarea { min-height: 145px }
+.script-guide { border: 1px solid var(--line); border-radius: 8px; padding: 12px }
+.script-guide summary { cursor: pointer; font-weight: 600 }
+.script-guide ol { padding-left: 20px; margin: 12px 0; display: grid; gap: 8px }
+.script-guide p { color: var(--muted); margin: 12px 0 }
+.script-guide .script-prompt-label { display: block; margin-bottom: 6px }
+.script-guide textarea {
+  box-sizing: border-box; width: 100%; background: var(--raised); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 6px; padding: 9px;
+  font: inherit; resize: vertical; margin-bottom: 8px;
+}
+
 .file-field { padding: 20px; display: grid; gap: 12px; border: 1px dashed var(--muted); border-radius: 8px }
 .file-field input { max-width: 100%; overflow: hidden }
 .file-field input::file-selector-button { border: none; border-radius: 4px; padding: 7px 12px; background: var(--raised); color: inherit; margin-right: 10px }

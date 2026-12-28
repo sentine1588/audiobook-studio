@@ -1,5 +1,27 @@
 # Audiobook Studio changelog
 
+## [2.3.0]
+
+### Changes
+
+- Spectrum Casting with character-colored initials, paired audio and transcript staging, and actual character dialogue for auditions.
+- Scan the full book for sound effects, review matches and accept only the desired cues. New takes can provide optional local Whisper word timing; explicitly re-align existing suggestions without overwriting other edits.
+- Review flagged clips and failed takes across chapters, approve after listening, and advance to the next issue without losing previous recordings.
+- Natural dialogue pacing derives character names from each book's cast; manual timing overrides remain intact.
+- Safely reuse selected matching cast references and pronunciation rules from earlier books while preserving assignments and selected audio.
+- Copy a complete-book ChatGPT script-generation prompt from Library import. No extra bundled language model or API integration.
+- Generate independent, verified spoken chapter announcements using the assigned narrator.
+- Create verified library backups and restore to a new sibling directory rather than replacing the active library.
+- Stabilize Generation tab updates without rebuilding the log or losing keyboard focus.
+
+### Install
+
+Install the Windows x64 test build only after the Windows validation succeeds. The app and existing local model runtime are separate from the library. No additional model download is required if the installed runtime and models are already available.
+
+### Upgrade
+
+Pause or finish active jobs, close Studio, and back up the complete library including its hidden state directory. Install over the prior version using the same Windows user and library root. The installed upgrade smoke test checks the selected take, assigned voice and existing master. Keep the backup until playback and mastering checks pass.
+
 ## [2.2.0]
 
 [Download Audiobook Studio for Windows 11 x64](https://github.com/sentine1588/audiobook-studio/releases/download/v2.2.0/Audiobook-Studio-2.2.0-windows-x64.exe) · [Quick start](https://github.com/sentine1588/audiobook-studio/blob/v2.2.0/README.md#your-first-chapter) · [Production guide](https://github.com/sentine1588/audiobook-studio/blob/v2.2.0/docs/production.md)

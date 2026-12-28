@@ -1,5 +1,5 @@
 # Run on a disposable Windows runner. Exercise the installed shell and WebView2.
-param([Parameter(Mandatory)][string]$Installer)
+param([Parameter(Mandatory)][string]$Installer, [string]$PreviousInstaller = $Installer)
 
 $ErrorActionPreference = 'Stop'
 $workspace = Join-Path $env:RUNNER_TEMP "Studio é $([guid]::NewGuid())"
@@ -49,16 +49,19 @@ function Wait-StudioLibrary([System.Diagnostics.Process]$Process, [int]$Port) {
     throw 'WebView2 did not load the React library.'
 }
 
-$setup = Start-Process -FilePath $Installer -ArgumentList "/S /D=$installDir" -PassThru -Wait
-if ($setup.ExitCode -ne 0) { throw "NSIS failed ($($setup.ExitCode))" }
-$apps = @(Get-ChildItem -LiteralPath $installDir -Filter '*.exe' -File -Exclude 'uninstall.exe')
-if ($apps.Count -ne 1) { throw 'Expected one installed application' }
-foreach ($path in @("$installDir/runtime/python.exe", "$installDir/tools/ffmpeg.exe",
-                    "$installDir/tools/ffprobe.exe", "$installDir/tools/sox.exe")) {
-    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
-}
-
+# First launch uses a published baseline. The second launch installs the
+# candidate over the same application and opens the same disposable library.
+# Without -PreviousInstaller this is a same-build reinstall check only.
 foreach ($launch in 1, 2) {
+    $build = if ($launch -eq 1) { $PreviousInstaller } else { $Installer }
+    $setup = Start-Process -FilePath $build -ArgumentList "/S /D=$installDir" -PassThru -Wait
+    if ($setup.ExitCode -ne 0) { throw "NSIS failed ($($setup.ExitCode))" }
+    $apps = @(Get-ChildItem -LiteralPath $installDir -Filter '*.exe' -File -Exclude 'uninstall.exe')
+    if ($apps.Count -ne 1) { throw 'Expected one installed application' }
+    foreach ($path in @("$installDir/runtime/python.exe", "$installDir/tools/ffmpeg.exe",
+                        "$installDir/tools/ffprobe.exe", "$installDir/tools/sox.exe")) {
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
+    }
     $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
     $listener.Start()
     $port = $listener.LocalEndpoint.Port
@@ -88,6 +91,34 @@ foreach ($launch in 1, 2) {
         $master = $project.assets | Where-Object { $_.kind -eq 'master' }
         if (!$master.path -or ($master.meta.chapters -join ',') -ne '1,2') { throw 'Missing two-chapter master' }
         $audio = Join-Path $env:STUDIO_ROOT $master.path
+        $voice = $project.cast.iris
+        $line = (Invoke-RestMethod "$base/api/books/existing/chapters/1") |
+            Where-Object { $_.id -eq '002-01' }
+        if (!$voice -or !$line.take -or !$line.path) { throw 'Missing assigned voice or selected take' }
+        $voiceRef = $project.voices | Where-Object { $_.id -eq $voice }
+        if (!$voiceRef.available) { throw 'Assigned voice no longer available' }
+        $masterHash = (Get-FileHash -LiteralPath $audio -Algorithm SHA256).Hash
+        $takeHash = (Get-FileHash -LiteralPath (Join-Path $env:STUDIO_ROOT $line.path) -Algorithm SHA256).Hash
+        if ($launch -eq 1) {
+            $previous = @{voice=$voice; take=$line.take; takePath=$line.path; takeHash=$takeHash;
+                          masterPath=$master.path; masterHash=$masterHash; masterId=$master.id;
+                          projectRev=$project.rev}
+        } else {
+            if ($voice -ne $previous.voice -or $line.take -ne $previous.take -or
+                $line.path -ne $previous.takePath -or $takeHash -ne $previous.takeHash -or
+                $master.path -ne $previous.masterPath -or $master.id -ne $previous.masterId -or
+                $masterHash -ne $previous.masterHash -or $project.rev -ne $previous.projectRev) {
+                throw 'In-place upgrade changed the library selection, assignment, revision or exported audio'
+            }
+            $backup = Invoke-StudioPost 'backups' @{}
+            if (!$backup.id -or !$backup.count) { throw 'Library backup failed' }
+            $restored = Invoke-StudioPost 'backups/restore' @{id=$backup.id; confirm=$true}
+            if (!$restored.path -or $restored.path -eq $env:STUDIO_ROOT) { throw 'Invalid restored copy' }
+            if ((Get-FileHash -LiteralPath (Join-Path $restored.path $master.path) -Algorithm SHA256).Hash -ne $masterHash -or
+                (Get-FileHash -LiteralPath (Join-Path $restored.path $line.path) -Algorithm SHA256).Hash -ne $takeHash) {
+                throw 'Restored media differs from selected take or master'
+            }
+        }
         $probe = & "$installDir/tools/ffprobe.exe" -v error -show_chapters -of json $audio | ConvertFrom-Json
         if ($LASTEXITCODE -ne 0 -or $probe.chapters.Count -ne 2) { throw 'Invalid M4B chapter markers' }
         $studio.Refresh()

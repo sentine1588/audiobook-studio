@@ -165,8 +165,8 @@ async function refresh(){
  if(b)b=await api(bookUrl())
  jobs=await api('/api/jobs')
 }
-let pageContext
-async function go(v,reset=true,next=ch,opening=null,selected=null){
+let pageContext,quality=null
+async function go(v,reset=true,next=ch,opening=null,selected=null,focusClip=null){
  if(!discardPage())return
  const token=++seq,book=opening||b,page=$('#page')
  if(!book)v='library'
@@ -181,13 +181,14 @@ async function go(v,reset=true,next=ch,opening=null,selected=null){
  }finally{if(token===seq)page.inert=false}
  if(token!==seq)return
  if(view==='sound'&&!leaveDesk())return
+ if(v!=='review'||opening&&opening.id!==b?.id)quality=null
  if(opening){
    b=opening;localStorage.book=b.id;roleId=voiceId=currentJob=null
    const wanted=selected===null?null:new Set(selected.split(',').map(Number))
    selection=new Set(chapters().filter(n=>!wanted||wanted.has(n)))
  }
  if(opening||next!==ch)selectChapter(next)
- if(data){rows=data;if(!rows.some(x=>x.id===cid))cid=rows[0].id}
+ if(data){rows=data;if(focusClip&&rows.some(x=>x.id===focusClip)){cid=focusClip;speaker=filter=search=''}else if(!rows.some(x=>x.id===cid))cid=rows[0].id}
  pageContext=book&&{book:book.id,chapter:ch,rev:book.rev}
  if(localVoice)localVoice.pause();audioList=[]
  view=v;navigation();if(reset)window.scrollTo(0,0)
@@ -395,7 +396,7 @@ async function wirePlayer(){
    for(const el of legend)el.setAttribute('aria-current',String(el.dataset.speaker===activeSpeaker))
  }
  $('#now').textContent=m.id+' · '+speakerName(m.role);$('#spoken').textContent=m.text+(m.heard?'   /   Whisper: '+m.heard:'')
- if(m.id!==cid&&!$('#page').inert&&!textChanged('#edit')&&rows.some(x=>x.id===m.id)){
+ if(!quality&&m.id!==cid&&!$('#page').inert&&!textChanged('#edit')&&rows.some(x=>x.id===m.id)){
  cid=m.id;highlight(true);if(view==='review')inspectClip().catch(fail)
  }
  }
@@ -417,11 +418,71 @@ function highlight(scroll){
  else $$('[data-clip]').forEach(el=>el.classList.toggle('selected',el.dataset.clip===cid))
  if(scroll)$('[data-clip="'+cid+'"]')?.scrollIntoView({block:'nearest'})
 }
+// The review queue is scoped to a book, uses chapter + clip IDs (IDs may
+// repeat in other chapters), and leaves approval/retry semantics unchanged.
+const qualityKey=(chapter,clip)=>chapter+'/'+clip
+const qualityIndex=()=>quality?.issues.findIndex(x=>x.chapter===ch&&x.clip===cid)??-1
+function qualityAvailable(){
+ return (quality?.issues||[]).filter(issue=>!jobs.some(j=>j.p===b.id&&j.kind==='render'&&live(j)&&j.opts.chapters.includes(issue.chapter)&&(!j.opts.ids?.length||j.opts.ids.includes(issue.clip))))
+}
+function qualityMarkup(){
+ if(!quality)return ''
+ const issue=quality.issues[qualityIndex()],available=qualityAvailable(),x=rows.find(x=>x.id===cid)
+ const summary=quality.issues.length?`${quality.issues.length} issue${quality.issues.length===1?'':'s'} remaining across the book`:'No outstanding quality issues found'
+ return `<div class="notice stack tight"><div class="between wrap"><div><b>Whole-book quality review</b><p role="status">${summary}${available.length<quality.issues.length?' · '+(quality.issues.length-available.length)+' awaiting generation':''}</p></div>${btn('qualityStop','Exit queue','X','small')}</div>
+ ${issue?`<div>Chapter ${issue.chapter} · ${esc(issue.clip)} · ${esc(issue.reasons.join(' · '))}</div>`:'<small>Review covers flagged clips, rejected or failed takes, and provisional speakers. Unstarted clips are handled by Generation.</small>'}
+ <div class="actions wrap">${btn('qualityPrev','Previous issue','ChevronLeft','small',available.length?'':'disabled')}${btn('qualityNext','Next issue','ChevronRight','small',available.length?'':'disabled')}${btn('qualityRefresh','Refresh queue','RefreshCw','small')}${issue&&x?.flag&&x.take&&!x.replacement_failed?btn('qualityResolveFlag','Resolve flag after listening','Check','small'):''}${issue&&x&&!x.inferred?btn('qualityRetry','Retry & next','RotateCw','small',available.includes(issue)?'':'disabled'):''}</div></div>`
+}
+function drawQuality(){if(view==='review'&&$('#qualityQueue'))setMarkup($('#qualityQueue'),qualityMarkup())}
+async function loadQuality(){
+ const token=seq,book=b.id
+ const result=await api(bookUrl()+'/quality-review')
+ if(token!==seq||b.id!==book||view!=='review')return false
+ if(!quality||quality.book!==book)return false
+ quality.issues=result.issues
+ return true
+}
+async function qualityMove(direction=1,resolved=false,first=false){
+ if(!discardClip())return
+ const old=qualityIndex(), before=quality?.issues||[]
+ if(!await loadQuality())return
+ const available=qualityAvailable()
+ if(!available.length){if(first)await go('review',false);drawQuality();return}
+ const current=available.findIndex(x=>x.chapter===ch&&x.clip===cid)
+ // After an approval, the current item disappears. Preserve the manuscript
+ // position rather than restarting at chapter one or using only clip IDs.
+ let target
+ if(first)target=available[0]
+ else if(resolved&&current>=0){drawQuality();return}
+ else if(current>=0)target=available[(current+direction+available.length)%available.length]
+ else if(old>=0){
+   const ahead=before.slice(old+1).map(x=>qualityKey(x.chapter,x.clip))
+   target=available.find(x=>ahead.includes(qualityKey(x.chapter,x.clip)))||available[0]
+ }else target=direction<0?available.at(-1):available[0]
+ await go('review',false,target.chapter,null,null,target.clip)
+ highlight(true)
+}
+async function startQuality(){
+ if(!discardPage())return
+ quality={book:b.id,issues:[]}
+ await qualityMove(1,false,true)
+ drawQuality()
+}
+async function retryQuality(){
+ const issue=quality?.issues[qualityIndex()]
+ if(!issue||!qualityAvailable().includes(issue))throw Error('This issue is no longer available. Refresh the queue.')
+ requireSavedClip()
+ if(!confirm('Generate a replacement take and advance to the next issue? Previously accepted takes stay available.'))return
+ const r=await api(bookUrl()+'/jobs',{kind:'render',chapters:[ch],ids:[cid],batch:b.attention==='sdpa'?batch:1})
+ currentJob=r.id;jobs=await api('/api/jobs')
+ await qualityMove(1)
+ notify('Replacement queued. Check Generation for progress.')
+}
 function editor(){
  const rev=view==='review'
  const append=desktop&&!rev?ib('append','Plus','Add a chapter'):''
- return title(rev?'Audio review':'Script editor',rev?'Select a take, jump to a timestamp or flag an issue.':'Original text stays available alongside pronunciation edits.',picker()+append+(!rev?btn('dictionary','Pronunciations','NotebookText'):'')+btn('retry','Retry selected','RotateCw','primary'))+
- `<div class="stack">${rev?transport():''}${rows.some(x=>x.inferred)?`<div class="notice between wrap">Speaker assignments are provisional. Check them before final export. ${btn('reviewed','Confirm this chapter','CheckCheck','small')}</div>`:''}
+ return title(rev?'Audio review':'Script editor',rev?'Select a take, jump to a timestamp or flag an issue.':'Original text stays available alongside pronunciation edits.',picker()+append+(rev&&!quality?btn('qualityStart','Review whole book','ListOrdered'):'')+(!rev?btn('dictionary','Pronunciations','NotebookText'):'')+btn('retry','Retry selected','RotateCw','primary'))+
+ `<div class="stack">${rev?`<div id="qualityQueue">${qualityMarkup()}</div>`+transport():''}${rows.some(x=>x.inferred)?`<div class="notice between wrap">Speaker assignments are provisional. Check them before final export. ${btn('reviewed','Confirm this chapter','CheckCheck','small')}</div>`:''}
  <div class="split edit-panes">${window.renderClips?'<section class="card" id="clip-browser"></section>':`<section class="card"><div class="pad stack tight"><input type="search" placeholder="Search clip ID, text or transcript" id="find" value="${esc(search)}"><div class="wrap">
  <select id="speaker" aria-label="Role filter">${opts([['','All roles'],...b.roles.map(r=>[r,r])],speaker)}</select><select id="filter" aria-label="Clip status">${opts([['','All clips'],['review','Needs review'],['missing','Missing'],['verified','Verified'],['flag','Flagged'],['diff','Text changed'],['inferred','Check speaker']],filter)}</select><small id="rowCount"></small></div></div>
  <div class="cliplist" id="rows"></div></section>`}<section class="card pad stack" id="inspect"></section></div></div>`
@@ -510,7 +571,7 @@ function voices(){
  voiceId=selected?.id
  const v=selected,m=v?.meta
  return title('Voice Studio','Reusable references and per-book cast assignments.',btn('reference','Import reference','Upload')+btn('design','Design a voice','Wand2','primary'))+
- `<div class="stack"><div class="split"><div class="card">${head('Cast',btn('addRole','New role','Plus','small ghost'))}
+ `<div class="stack"><div class="split"><div class="card">${head('Cast',btn('reuseCast','Reuse previous cast','BookOpen','small ghost')+btn('addRole','New role','Plus','small ghost'))}
  <div class="cliplist">${b.roles.map(r=>{const a=b.voices.find(x=>x.id===b.cast[r]);return `<div class="between selectable pad ${r===roleId?'selected':''}" data-do="role:${r}"><span class="row"><i class="pill">${r.slice(0,2).toUpperCase()}</i><span><b>${r}</b><br><small>${esc(a?.name||'Unassigned')}</small></span></span>${badge(a?.available?'Ready':'Missing',a?.available?'teal':'warn')}</div>`}).join('')}</div></div>
  <div class="card pad stack">${v?`<div class="between"><h2>${esc(v.name)} ${m.option||''}</h2>${v.available?`<a class="btn small" href="/api/voices/${v.id}/export">${icon('Download')}Export</a>`:badge('Unavailable','warn')}</div>
  <canvas class="wave" data-voice="${v.id}"></canvas>${v.available?player('voice',v.id):''}
@@ -532,18 +593,31 @@ function showExportRange(){
  const nums=chapters().filter(n=>all||selection.has(n))
  $('#exportRange').textContent=all?nums.length+' chapters':nums.length?'Chapters '+nums.join(', '):'Select chapters in Overview or choose Whole book.'
  $('#mix button[type=submit]').disabled=!nums.length
+ const info=b.chapterHeadings||{narrator:false,ready:{}},missing=nums.filter(n=>!info.ready[n])
+ const status=$('#headingStatus'),generate=$('[data-do=generateHeadings]')
+ if(status)status.textContent=info.narrator?(nums.length?(missing.length?'Missing or stale: chapter '+missing.join(', '):'All selected announcements are verified.'):'Select chapters to generate announcements.'):'Assign a narrator in Voice Studio to generate announcements.'
+ if(generate)generate.disabled=!info.narrator||!missing.length
+ const preview=$('[data-do=generatePreviewHeading]'),pn=+$('#mix [name=previewChapter]').value
+ if(preview)preview.disabled=!info.narrator||!!info.ready[pn]
 }
 function master(){
  const vals=mixPreferences()
  delete vals.range;delete vals.previewChapter
- const music=[['','None'],...assets('music').map(x=>[x.id,x.name])],headings=assets('heading').length
- const chosen=chapters().filter(x=>selection.has(x))
+ const music=[['','None'],...assets('music').map(x=>[x.id,x.name])],headingInfo=b.chapterHeadings||{narrator:false,ready:{}}
+ const chosen=chapters().filter(x=>selection.has(x)),includeHeadings=chosen.length>0&&chosen.every(n=>headingInfo.ready[n])
  const form=`<form class="card pad stack" id="mix"><h2>Export settings</h2>
  ${sel('range','Chapters',[['all','Whole book'],['selected','Selected chapters ('+chosen.length+')']],chosen.length===chapters().length?'all':'selected')}
  <small id="exportRange"></small>
  ${sel('format','Format',[['m4b','M4B · AAC 160 kbps · Chapters'],['mp3','MP3 · 192 kbps'],['wav','WAV · 48 kHz stereo']])}
- <div class="two">${num('speech','Speech · LUFS',-18,-30,-12,.5)}${num('gap','Chapter gap · seconds',headings?.5:2,0,15,.05)}</div>
- ${check('dry','Keep a separate dry WAV')}${headings?check('headings','Include cached chapter announcements',true):''}
+ <div class="two">${num('speech','Speech · LUFS',-18,-30,-12,.5)}${num('gap','Chapter gap · seconds',includeHeadings?.5:2,0,15,.05)}</div>
+ ${check('dry','Keep a separate dry WAV')}
+ <div class="divider stack tight"><h3>Spoken chapter announcements</h3>
+ ${check('headings','Include spoken chapter announcements',includeHeadings)}
+ <small>Uses the assigned narrator; new announcements do not replace story takes. After each announcement, the story begins after 0.5 seconds.</small>
+ <small id="headingStatus" aria-live="polite"></small>
+ ${btn('generateHeadings','Generate missing announcements','MicVocal')}
+ ${Object.keys(headingInfo.ready).length?`<details><summary>Listen to verified announcements</summary>${Object.entries(headingInfo.ready).map(([n,id])=>`<div class="divider stack tight"><small>Chapter ${esc(n)}</small>${player('asset',id)}</div>`).join('')}</details>`:''}
+ </div>
  ${sub('Export audiobook','Disc3')}
  <div class="between divider wrap"><h3>Music &amp; SFX</h3>${btn('nav:sound','Edit timeline','Music','small')}</div>
  ${check('placed','Include placed sounds ('+Object.values(b.soundtrack||{}).flat().filter(x=>!x.muted).length+' active)',true)}
@@ -557,9 +631,9 @@ function master(){
  </div></details>
  <div class="divider stack tight"><h3>Preview</h3>${sel('previewChapter','Chapter',chapters().map(n=>[n,'Chapter '+n]),ch)}
  <div class="two">${num('start','Start · seconds',0,0,86400,.1)}${num('length','Duration · seconds',90,1,600,.1)}</div>
- ${btn('preview','Render preview','Play')}</div>
+ ${btn('generatePreviewHeading','Generate preview chapter announcement','MicVocal')}${btn('preview','Render preview','Play')}</div>
  </form>`
- setTimeout(()=>{if(!$('#mix'))return;showExportRange();for(let [k,v] of Object.entries(vals)){let el=$('#mix').elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=v;else if(el.type!=='select-one'||[...el.options].some(o=>o.value===String(v)))el.value=v}},0)
+ setTimeout(()=>{if(!$('#mix'))return;for(let [k,v] of Object.entries(vals)){let el=$('#mix').elements.namedItem(k);if(!el)continue;if(el.type==='checkbox')el.checked=v;else if(el.type!=='select-one'||[...el.options].some(o=>o.value===String(v)))el.value=v}showExportRange()},0)
  return title('Mastering','Export from verified speech with versioned audio and chapter markers.',btn('nav:settings','Book metadata','Settings2'))+`<div class="split"><div class="stack"><div class="card">${head('Listening room',btn('music','Add music','Plus','small'))}${assets('preview').length?output(assets('preview')[0]):empty('Headphones','Preview the mix','Choose a chapter and render a short section to hear your settings.')}</div><div class="card">${head('Export history')}${b.assets.filter(x=>['master','dry','preview'].includes(x.kind)).map(output).join('')||empty('Disc3','No exports yet')}</div>${assets('music').length?`<div class="card">${head('Music library')}${assets('music').map(output).join('')}</div>`:''}</div>${form}</div>`
 }
 function settings(){
@@ -605,7 +679,10 @@ async function edit(op,data,msg='Changes saved'){
    form.elements.text.defaultValue=data.text
    form.elements.role.defaultValue=data.role
  }
- $('#modal').close();await refresh();await go(view,false);notify(msg)
+ const advanceQuality=quality&&view==='review'&&(op==='edit'||op==='flag'||op==='review')
+ $('#modal').close();await refresh();await go(view,false)
+ if(advanceQuality)await qualityMove(1,true)
+ notify(msg)
 }
 async function queue(kind,extra={}){
  requireSavedClip()
@@ -618,7 +695,28 @@ async function exportMix(preview){
  if(!$('#mix').reportValidity())return
  const data=rememberMix(),nums=preview?[+data.previewChapter]:chapters().filter(n=>data.range==='all'||selection.has(n))
  delete data.previewChapter;delete data.range
+ if(data.headings){
+   const info=b.chapterHeadings||{narrator:false,ready:{}},missing=nums.filter(n=>!info.ready[n])
+   if(!info.narrator)throw Error('Assign a narrator in Voice Studio or uncheck spoken chapter announcements.')
+   if(missing.length)throw Error('Generate missing or stale chapter announcements for '+missing.join(', ')+' or uncheck spoken chapter announcements.')
+ }
  await queue(preview?'preview':'master',{...data,chapters:nums})
+}
+async function previewCast(source){
+ const target=pageContext
+ const result=await api(bookUrl()+'/cast-matches?source='+encodeURIComponent(source))
+ if(target!==pageContext||target.rev!==result.target_rev)throw Error('Refresh this book before previewing the cast.')
+ const eligible=result.rows.filter(x=>x.state==='match')
+ const states={assigned:'Already assigned',unmatched:'No matching role',unavailable:'Reference unavailable'}
+ const rows=result.rows.map(x=>`<div class="between pad"><div><b>${esc(x.role)}</b><br><small>${esc(x.name||'No reference')}</small></div>${x.state==='match'?`<label class="check"><input name="roles" type="checkbox" value="${esc(x.role)}" checked aria-label="Reuse ${esc(x.role)}">Reuse</label>`:badge(states[x.state],'muted')}</div>`).join('')
+ const rules=result.rules||[], eligibleRules=rules.filter(x=>x.state==='match')
+ const ruleStates={existing:'Already copied',conflict:'Different rule exists',absent:'Not in spoken text',protected:'Approved audio affected'}
+ const ruleRows=rules.map(x=>`<div class="between pad"><div><b>${esc(x.find)} → ${esc(x.replace)}</b></div>${x.state==='match'?`<label class="check"><input type="checkbox" name="rules" value="${x.index}" aria-label="Reuse pronunciation ${esc(x.find)}">Reuse</label>`:badge(ruleStates[x.state],'muted')}</div>`).join('')
+ modal('Review matching voices',`<form id="applyCast" class="stack"><input type="hidden" name="source" value="${esc(source)}"><input type="hidden" name="source_rev" value="${result.source_rev}"><p>${eligible.length} exact matches. Select references and optional pronunciation rules from this book. Existing assignments and approved audio are protected.</p><h3>Cast</h3><div class="cliplist">${rows}</div>${rules.length?`<h3>Pronunciations</h3><div class="cliplist">${ruleRows}</div>`:''}${eligible.length||eligibleRules.length?sub('Apply selected matches'):''}</form>`)
+}
+async function applyCast(source,sourceRev,roles,rules=[]){
+ if(!roles.length&&!rules.length)throw Error('Select at least one matching role or pronunciation.')
+ await edit('reuse_cast',{source,source_rev:sourceRev,roles,rules},roles.length+' voice assignments reused'+(rules.length?' · '+rules.length+' pronunciation rules copied':''))
 }
 function recordingForm(trim){
  const v=trim?b.voices.find(x=>x.id===voiceId):null
@@ -643,6 +741,7 @@ async function selectClip(id,seek=true){
  if(!discardClip())return
  cid=id;highlight(false)
  if(view==='review'||view==='script')await inspectClip()
+ drawQuality()
  const m=marks.find(x=>x.id===id)
  if(seek&&m&&$('#track'))$('#track').currentTime=m.start
 }
@@ -694,6 +793,12 @@ async function action(a){
    if(view==='voices')drawCasting()
    await savePreferences({theme})
    break}
+ case 'qualityStart':await startQuality();break
+ case 'qualityStop':if(!discardClip())return;quality=null;await go('review',false);break
+ case 'qualityPrev':case 'qualityNext':await qualityMove(k==='qualityPrev'?-1:1);break
+ case 'qualityRefresh':if(!discardClip())return;await refresh();await go('review',false);if(await loadQuality())drawQuality();break
+ case 'qualityRetry':await retryQuality();break
+ case 'qualityResolveFlag':if(x?.flag&&x.take&&!x.replacement_failed&&confirm('Have you listened to the selected take and resolved the flagged issue?'))await edit('flag',{clip:cid,note:''},'Issue resolved');break
  case 'scanEffects':await reviewEffects();break
  case 'placeSound':{const m=marks.findLast(x=>x.start<=t.currentTime);soundJump=m?{id:m.id,offset:t.currentTime-m.start}:null;await refresh();await go('sound');break}
  case 'nav':await refresh();await go(v);break
@@ -738,7 +843,7 @@ async function action(a){
  case 'report':case 'flag':modal('Issue • '+cid,`<form id="flag" class="stack">${area('note','Review note • clear to resolve',x.flag||(k==='report'?clock(t.currentTime)+' — ':''),3,false)}${sub('Save issue')}</form>`);break
  case 'split':modal('Split after word',`<form id="split" class="stack">${['source','text'].map(key=>`<div class="source">${esc(x[key])}</div>${sel(key,key==='text'?'Spoken':'Source',x[key].trim().split(/\s+/).slice(0,-1).map((z,i)=>[i+1,(i+1)+' · '+z]))}`).join('')}${sub('Split clip','Scissors')}</form>`);break
  case 'merge':if(confirm('Join this clip with the next? This will require a new take.'))await edit('merge',{clip:cid});break
- case 'approve':case 'alias':requireSavedClip();if(k==='alias'||confirm('Have you listened to this take and verified every word?')){await api(bookUrl()+'/approve',{chapter:ch,take:+v,mode:k==='alias'?'alias':'listener'});await refresh();await go(view,false);notify('Take approved. Reassemble to update the timeline.')}break
+ case 'approve':case 'alias':requireSavedClip();if(k==='alias'||confirm('Have you listened to this take and verified every word?')){await api(bookUrl()+'/approve',{chapter:ch,take:+v,mode:k==='alias'?'alias':'listener'});await refresh();await go(view,false);if(quality&&view==='review')await qualityMove(1,true);notify('Take approved. Reassemble to update the timeline.')}break
  case 'audition':$$('audio').forEach(a=>a.pause());if(localVoice)localVoice.pause();localVoice=new Audio(url('take',v));await localVoice.play();break
  case 'compare':sequence($$('#takes audio'));break
  case 'sequence':sequence($$('[data-compare]:checked').map(x=>x.closest('.card').querySelector('audio')).filter(Boolean));break
@@ -759,6 +864,10 @@ async function action(a){
  case 'resetGaps':await edit('pace',{values:lib.defaults});break
  case 'role':roleId=v;voiceId=null;await go('voices',false);break
  case 'voice':voiceId=v;await go('voices');break
+ case 'reuseCast':{
+   const others=(await api('/api/library')).books.filter(x=>x.id!==b.id)
+   modal('Reuse a previous cast',others.length?`<form id="chooseCast" class="stack"><p>Choose a book that shares characters. Review exact role matches and pronunciation rules. Existing assignments and approved audio are kept.</p>${sel('source','Source book',others.map(x=>[x.id,x.title]))}${sub('Preview matches','ArrowRight')}</form>`:'<p>Import another book and assign its voices first.</p>')
+   break}
  case 'assign':if(confirm('Use this recording for '+roleId+'? A changed reference requires new speech for this role.'))await edit('cast',{role:roleId,voice:voiceId},'Voice assigned');break
  case 'addRole':modal('New cast role',`<form id="newrole" class="stack">${fld('role','Role ID • lowercase, underscores','',true)}${sub('Add role')}</form>`);break
  case 'trim':case 'reference':recordingForm(k==='trim');break
@@ -772,6 +881,10 @@ async function action(a){
      ${area('text','Test dialogue',text,4)}${sub('Generate auditions','MicVocal')}</form>`)
    break}
  case 'cover':case 'cues':case 'music':fileDialog(k);break
+ case 'generateHeadings':case 'generatePreviewHeading':{
+   const data=rememberMix(),nums=k==='generatePreviewHeading'?[+data.previewChapter]:chapters().filter(n=>data.range==='all'||selection.has(n))
+   await queue('headings',{chapters:nums});break
+ }
  case 'preview':await exportMix(true);break
  case 'restore':if(confirm('Restore this book revision? The current revision will be saved.')){await edit('restore',{rev:+v});selection=new Set(chapters());selectChapter(chapters()[0])}break
  }
@@ -792,6 +905,8 @@ document.addEventListener('submit',async e=>{
  try{
  switch(f.id){
  case 'import':{if(!d.file?.size)fd.delete('file');const data=await api('/api/import',fd);$('#modal').close();await refresh();await openBook(data.id);break}
+ case 'chooseCast':await previewCast(d.source);break
+ case 'applyCast':await applyCast(d.source,+d.source_rev,fd.getAll('roles'),fd.getAll('rules').map(Number));break
  case 'reference':voiceId=await api('/api/voice',fd);$('#modal').close();await refresh();await go('voices');break
  case 'upload':await api(bookUrl()+'/upload/'+f.dataset.kind,fd);$('#modal').close();await refresh();await go(view,false);break
  case 'mix':await exportMix(false);break
@@ -816,7 +931,11 @@ document.addEventListener('change',async e=>{
  if(el.id==='speaker'){speaker=el.value;drawRows()}
  if(el.id==='version'){if(!discardClip()){el.value=activeAsset;return}activeAsset=el.value;await go(view,false)}
  if(el.name==='batch'){batch=+el.value;if(b.attention!=='sdpa'){el.value=1;batch=1;notify('FlashAttention uses the single-clip worker.')}}
- if(el.name==='range')showExportRange()
+ if(el.name==='headings'){
+   const gap=$('#mix [name=gap]')
+   if(gap&&+gap.value===(el.checked?2:.5))gap.value=el.checked?.5:2
+ }
+ if(el.name==='range'||el.name==='previewChapter')showExportRange()
  if(el.closest('#mix'))rememberMix()
  }catch(err){fail(err)}
 })
@@ -867,7 +986,7 @@ async function poll(){
  const state=jobs.map(j=>j.id+j.state).join()
  if(b&&renderedJobState!==state&&jobs.some(j=>j.p===b.id)){
   const old=b.id,data=await api(bookUrl())
-  if(b?.id===old){b=data;if(view==='overview')await go(view,false);if(view==='generate')renderChapters()}
+  if(b?.id===old){b=data;if(view==='overview')await go(view,false);if(view==='generate')renderChapters();if(quality&&view==='review'&&!pendingWrites&&await loadQuality())drawQuality()}
  }
  renderedJobState=state;telemetry()
  if(view==='voices'&&window.renderCasting)drawCasting()

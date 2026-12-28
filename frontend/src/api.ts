@@ -101,6 +101,9 @@ function post<T>(url: string, body: object = {}) {
 }
 
 type Imported = { id: string }
+export type Backup = { id: string; path: string; bytes: number; count: number; created: number }
+export type Backups = { root: string; backups: Backup[] }
+
 export const api = {
   setup: () => request<Setup>("/api/desktop/setup").catch(error => {
     // The legacy development server has no GPU installer.
@@ -110,6 +113,9 @@ export const api = {
   install: (models: boolean) => post<Setup>("/api/desktop/setup", { models }),
   repair: () => post<Setup>("/api/desktop/setup", { models: true, repair: true }),
   library: () => request<Library>("/api/library"),
+  backups: () => request<Backups>("/api/backups"),
+  backup: () => post<Backup>("/api/backups"),
+  restoreBackup: (id: string) => post<{ path: string }>("/api/backups/restore", { id, confirm: true }),
   preferences: () => request<Preferences>("/api/preferences"),
   savePreferences: (change: Partial<Preferences>) => post<Preferences>("/api/preferences", change),
   trash: (id: string) => post("/api/books/" + encodeURIComponent(id) + "/trash"),

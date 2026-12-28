@@ -98,9 +98,20 @@ jobs:
             $certificate.Dispose()
           }
           "signed=true" >> $env:GITHUB_OUTPUT
-      - name: Install and smoke test the packaged application
+      - name: Test an in-place upgrade from the published 2.2.0 installer
         shell: pwsh
-        run: ./desktop/scripts/smoke.ps1 -Installer $env:INSTALLER
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $baseline = Join-Path $env:RUNNER_TEMP 'upgrade-baseline'
+          New-Item -ItemType Directory -Path $baseline | Out-Null
+          gh release download v2.2.0 --repo sentine1588/audiobook-studio --pattern "Audiobook-Studio-2.2.0-windows-x64.exe" --dir "$baseline"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot download published upgrade baseline' }
+          $previous = Join-Path $baseline 'Audiobook-Studio-2.2.0-windows-x64.exe'
+          if ((Get-FileHash -LiteralPath $previous -Algorithm SHA256).Hash -ne '3cbf63bf84897cb890f910a3ca865a493f469140368e9bd7294b406039caec01') {
+            throw 'Published upgrade baseline does not match the pinned SHA-256'
+          }
+          ./desktop/scripts/smoke.ps1 -Installer $env:INSTALLER -PreviousInstaller $previous
       - uses: actions/upload-artifact@v4
         with:
           name: Audiobook-Studio-Windows-x64

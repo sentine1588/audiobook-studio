@@ -1,5 +1,8 @@
 """Local, review-only SFX suggestions. No model, network access or story text edits."""
 import io
+import difflib
+import json
+import math
 import re
 import wave
 from pathlib import Path
@@ -103,6 +106,71 @@ def filenames(files):
         yield ' ' + ' '.join(tokens) + ' ', asset['id']
 
 
+TOKEN = re.compile(r"[^\W_]+(?:['’][^\W_]+)*", re.UNICODE)
+
+
+def word_key(word):
+    return word.casefold().replace("'", "").replace('’', '')
+
+
+def align_phrase(event, timings, duration):
+    """Return a conservative estimate of the phrase's first spoken word."""
+    script = list(TOKEN.finditer(event['text']))
+    start = event['position']
+    end = start + len(event['phrase'])
+    phrase = [i for i, m in enumerate(script) if m.start() < end and m.end() > start]
+    if not phrase or not isinstance(timings, list) or len(timings) > 256:
+        return None
+    heard, starts = [], []
+    for timing in timings:
+        try:
+            ts, te = timing['start'], timing['end']
+            matches = TOKEN.findall(timing['word'])
+            if not matches:
+                continue
+            if (len(matches) != 1 or not all(math.isfinite(t) for t in (ts, te)) or
+                not 0 <= ts < te <= duration + .001 or (starts and ts < starts[-1])):
+                return None
+            heard.append(word_key(matches[0]))
+            starts.append(ts)
+        except (KeyError, ValueError, TypeError):
+            return None
+    words = [word_key(m.group()) for m in script]
+    matcher = difflib.SequenceMatcher(None, words, heard, autojunk=False)
+    if words != heard and matcher.ratio() < .8:
+        return None
+    # Match all words in the phrase in a single, contiguous recognized run.
+    # When the surrounding transcript differs, repeated phrases are ambiguous.
+    target = words[phrase[0]:phrase[-1]+1]
+    if words != heard and sum(heard[i:i+len(target)] == target for i in range(len(heard))) != 1:
+        return None
+    for a,b,n in matcher.get_matching_blocks():
+        if a <= phrase[0] and phrase[-1] < a+n:
+            return round(starts[b+phrase[0]-a], 3)
+    return None
+
+
+def timing_for_take(event, row):
+    if not row or not row.get('take'):
+        return dict(shift=0, timing='unavailable', take=None)
+    take = row['take']
+    try:
+        with wave.open(str(s.safe(row['path'])), 'rb') as wav:
+            length = wav.getnframes()/wav.getframerate()
+    except (OSError, EOFError, wave.Error, ValueError):
+        return dict(shift=0, timing='unavailable', take=None)
+    fallback = round(min(15, length * event['position']/len(event['text'])), 3)
+    stored = s.one('select meta from takes where id=?', take)
+    try:
+        words = json.loads(stored['meta']).get('word_times', []) if stored else []
+        aligned = align_phrase(event, words, length)
+    except (ValueError, TypeError, AttributeError):
+        aligned = None
+    if aligned is not None:
+        return dict(shift=aligned, timing='whisper', take=take)
+    return dict(shift=fallback, timing='estimated', take=take)
+
+
 def scan(book):
     catalog = sound.catalog(book['id'])
     files = [a for a in catalog['sounds'] if a['kind'] == 'sfx']
@@ -127,18 +195,20 @@ def scan(book):
                 results.append(dict(event, state=state, asset=placed['asset'] if placed else next(iter(ids), ''),
                                     own=bool(placed and placed['id'] == event['id'])))
     # Use the selected takes only. No chapter mixes or timing files are required.
-    takes = {(int(n), row['id']): row['path'] for n, rows in s.status(book).items()
+    takes = {(int(n), row['id']): row for n, rows in s.status(book).items()
              for row in rows if row['take']} if results else {}
     for item in results:
-        take = takes.get((item['chapter'], item.get('anchor', item['clip'])))
-        item['ready'] = bool(take)
+        row = takes.get((item['chapter'], item['clip']))
+        timing = timing_for_take(item, row)
+        item.update(ready=bool(timing['take']), timing=timing['timing'], take=timing['take'])
         if item['state'] == 'placed':
-            continue
-        item['shift'] = 0
-        if take:
-            with wave.open(str(s.safe(take)), 'rb') as wav:
-                length = wav.getnframes()/wav.getframerate()
-            item['shift'] = round(min(15, length * item['position']/len(item['text'])), 3)
+            # Existing placements retain their offset. Only scanner-owned
+            # cues whose anchor still matches the original line can realign.
+            if (item['own'] and item.get('anchor') == item['clip'] and
+                    timing['timing'] == 'whisper'):
+                item['suggested_shift'] = timing['shift']
+        else:
+            item['shift'] = timing['shift']
     return dict(rev=book['rev'], suggestions=results, files=files, issues=catalog['issues'])
 
 
